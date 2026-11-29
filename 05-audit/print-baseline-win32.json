@@ -39,11 +39,12 @@
     "tall": {
       "what": "分页必然发生",
       "metric": "docH",
-      "members": 41,
+      "members": 42,
       "pages": [
         "/02-primitives/button/demo.html",
         "/02-primitives/input/demo.html",
         "/02-primitives/card/demo.html",
+        "/02-primitives/alert/demo.html",
         "/02-primitives/badge/demo.html",
         "/02-primitives/delta/demo.html",
         "/02-primitives/choice/demo.html",
@@ -188,36 +189,36 @@
     "root-index": {
       "light": {
         "pages": 5,
-        "runs": 734,
+        "runs": 750,
         "worst": 21,
         "hist": {
-          "#000000": 734
+          "#000000": 750
         }
       },
       "dark": {
         "pages": 5,
-        "runs": 734,
+        "runs": 750,
         "worst": 21,
         "hist": {
-          "#000000": 734
+          "#000000": 750
         }
       }
     },
     "guide-index": {
       "light": {
         "pages": 6,
-        "runs": 1077,
+        "runs": 1097,
         "worst": 21,
         "hist": {
-          "#000000": 1077
+          "#000000": 1097
         }
       },
       "dark": {
         "pages": 6,
-        "runs": 1077,
+        "runs": 1097,
         "worst": 21,
         "hist": {
-          "#000000": 1077
+          "#000000": 1097
         }
       }
     },

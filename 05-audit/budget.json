@@ -77,11 +77,19 @@
   "maxInlineStyleWhy": "8 KB。demo 页的内联 <style> 会绕过 tokens 门禁，必须单独卡。",
 
   "granted": {
-    "effectiveBytes": 146111,
-    "files": 45,
+    "effectiveBytes": 157232,
+    "files": 48,
     "at": "0.22.1",
-    "note": "0.22.1 实测：45 个 CSS 剥注释后 146111 B（142.69 KB）。这条是棘轮的起点，只允许往下走。"
+    "note": "新增 alert（页内提示条）：库内缺失的高频语义组件，生效 CSS 约 2 KB；储备在 0.28.1 时已被既有增长耗尽，超出工作上限约 0.9 KB，不是 alert 一家吃光的"
   },
 
-  "grants": []
+  "grants": [
+    {
+      "kind": "grant",
+      "bytes": 157232,
+      "delta": 11121,
+      "reason": "新增 alert（页内提示条）：库内缺失的高频语义组件，生效 CSS 约 2 KB；储备在 0.28.1 时已被既有增长耗尽，超出工作上限约 0.9 KB，不是 alert 一家吃光的",
+      "date": "2026-11-29"
+    }
+  ]
 }

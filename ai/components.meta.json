@@ -90,6 +90,17 @@
    "purpose": "应用外壳：侧栏 + 顶栏 + 主区三段式；sticky 侧栏自滚、min-width 防撑破、窄屏收走侧栏",
    "printPolicy": []
   },
+  "alert": {
+   "rootClass": "alert",
+   "purpose": "页内提示条：读者不看会做错事、要留在页面上的信息（不自动消失、不可关闭）；淡底 + 字形 + 标题，不只靠颜色、不做侧边竖条",
+   "printPolicy": [
+    {
+     "selector": ".alert",
+     "policy": "keep-together",
+     "why": "切开后下半条没有标题"
+    }
+   ]
+  },
   "badge": {
    "rootClass": "badge",
    "purpose": "状态标签：计数、分类、结果标记",

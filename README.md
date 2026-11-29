@@ -58,7 +58,7 @@ It is also **readable by machines**: `ai/components.json` carries a machine-pars
 
 ## What it is not
 
-- **Not a UI kit.** No calendar, no file upload, no all-in-one widget set. `date-range` is a light start/end picker, not a full date picker.
+- **Not a full UI kit.** It covers the building blocks mobile-web pages keep needing, and stops short of heavyweight widgets: no full calendar or date picker (`date-range` is a light start/end picker), no rich-text editor, no virtualised data grid, no charting beyond `bar` / `sparkline` / `scientific-plot`. `upload` is a deliberately small form-level control (a native form, plus optional drag-and-drop and validation), not a file-manager widget.
 - **Not a build tool.** No bundler required. Copy files and it works.
 - **Not a JS framework.** Interaction scripts are optional; a styles-only page loads no JavaScript at all.
 
@@ -214,12 +214,13 @@ Three mistakes the template above already avoids:
 
 ## Components
 
-**41** components (stable 41 / beta 0). Each directory holds a `README.md` (why it is built this way) and a `demo.html` (markup you can copy).
+**42** components (stable 42 / beta 0). Each directory holds a `README.md` (why it is built this way) and a `demo.html` (markup you can copy).
 
-### primitives (17)
+### primitives (18)
 
 | Component | Root class | Purpose |
 |---|---|---|
+| `alert` | `alert` | In-page notice that stays on the page: tinted background + glyph + title, never colour alone, no side stripe; not dismissible, no live region of its own |
 | `badge` | `badge` | Status label: counts, categories, outcome markers |
 | `button` | `btn` | Action trigger: primary / secondary / danger / text-only |
 | `card` | `card` | Content container: media, body, actions |
@@ -335,7 +336,7 @@ Colour comes from tokens only. Component CSS never writes `@media (prefers-color
 
 ## Accessibility
 
-Every component carries a contract covering focus order, keyboard operation, ARIA state and contrast; the checks run in real browsers rather than only reading source text. Maturity is computed from four mechanical criteria (demo + dedicated gate + state on `data-*` + zero behaviour debt), not assigned by hand. All 41 currently pass, so there is no `beta` component — that measures **mechanism completeness**, not how many production projects have shipped it.
+Every component carries a contract covering focus order, keyboard operation, ARIA state and contrast; the checks run in real browsers rather than only reading source text. Maturity is computed from four mechanical criteria (demo + dedicated gate + state on `data-*` + zero behaviour debt), not assigned by hand. All 42 currently pass, so there is no `beta` component — that measures **mechanism completeness**, not how many production projects have shipped it.
 
 ## Development
 

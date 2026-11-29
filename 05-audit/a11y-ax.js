@@ -71,6 +71,8 @@ const PAGES = [
   ['select', '02-primitives/select/demo.html', '下拉：combobox 角色 + expanded'],
   ['choice', '02-primitives/choice/demo.html', '单选/复选：checked + group'],
   ['switch', '02-primitives/switch/demo.html', '开关：switch 角色 + checked'],
+  ['alert', '02-primitives/alert/demo.html',
+    '提示条：字形是装饰（aria-hidden）、标题与说明在朗读序列里、静态 alert 不是 live 区域'],
   ['badge', '02-primitives/badge/demo.html',
    '徽章：纯装饰节点不许漏进朗读序列，也不许被合成出名字'],
   ['card', '02-primitives/card/demo.html',

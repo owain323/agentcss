@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>alert · 页内提示条</title>
+<link rel="stylesheet" href="../../01-tokens/tokens.css">
+<link rel="stylesheet" href="../../01-tokens/typography.css">
+<link rel="stylesheet" href="../../01-tokens/page.css">
+<link rel="stylesheet" href="../../02-primitives/button/button.css">
+<link rel="stylesheet" href="../../02-primitives/alert/alert.css">
+<style>
+.alert-list { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) 0; }
+</style>
+</head>
+<body class="page">
+<main class="wrap">
+  <h1>alert · 页内提示条</h1>
+  <p class="lede">
+    alert 承载一条<strong>要留在页面上</strong>的信息：读者不看它会做错事，
+    但又不值得打断他（<code>dialog</code>）。它<strong>不会自己消失</strong>，
+    一闪而过的反馈请用 <code>toast</code>，给条目贴状态词请用 <code>badge</code>。
+  </p>
+
+  <h2 class="rule-top">四种语义</h2>
+  <div class="alert-list">
+    <div class="alert alert--info">
+      <span class="alert__icon" aria-hidden="true">i</span>
+      <div class="alert__body">
+        <p class="alert__title">数据截至 11-23 收盘</p>
+        <p class="alert__desc">之后的成交尚未计入；盘中请以行情终端为准。</p>
+      </div>
+    </div>
+    <div class="alert alert--success">
+      <span class="alert__icon" aria-hidden="true">✓</span>
+      <div class="alert__body">
+        <p class="alert__title">复核已通过</p>
+        <p class="alert__desc">三项口径与上期一致，可以引用。</p>
+      </div>
+    </div>
+    <div class="alert alert--warning">
+      <span class="alert__icon" aria-hidden="true">!</span>
+      <div class="alert__body">
+        <p class="alert__title">2 家公司的财报尚未披露</p>
+        <p class="alert__desc">它们的行已按上期数据估算，并用「估」字标出。结论对这两家仅作参考。</p>
+      </div>
+    </div>
+    <div class="alert alert--danger">
+      <span class="alert__icon" aria-hidden="true">×</span>
+      <div class="alert__body">
+        <p class="alert__title">该账户已被停用</p>
+        <p class="alert__desc">以下操作不可用。如需恢复，请联系管理员。</p>
+        <div class="alert__actions">
+          <button class="btn btn--secondary btn--sm" type="button">联系管理员</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="small">
+    每一条都有<strong>不同的字形</strong>和<strong>一定存在的标题文字</strong>
+    （WCAG 1.4.1：不能只靠颜色区分）——去掉颜色也读得懂，颜色只是冗余线索。
+  </p>
+
+  <h2 class="rule-top">只有标题也可以</h2>
+  <div class="alert-list">
+    <div class="alert alert--warning">
+      <span class="alert__icon" aria-hidden="true">!</span>
+      <div class="alert__body">
+        <p class="alert__title">本表为估算值，不构成投资建议</p>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="rule-top">反例</h2>
+
+  <div class="cmp">
+    <div class="cmp__pane cmp__bad" data-bad=".alert__title|count|=0">
+      <h3>❌ 只有一块红底，没有字形也没有标题</h3>
+      <div class="alert alert--danger">
+        <div class="alert__body">
+          <p class="alert__desc">出错了</p>
+        </div>
+      </div>
+      <p class="cmp__why">
+        色觉障碍下，这块红底和上面的蓝底、黄底<strong>分不出区别</strong>；
+        读屏用户拿到的是一句没有上下文的"出错了"。颜色是冗余线索，不能是唯一线索。
+      </p>
+    </div>
+    <div class="cmp__pane cmp__good" data-good=".alert__title|count|=1">
+      <h3>✅ 字形 + 标题 + 说明</h3>
+      <div class="alert alert--danger">
+        <span class="alert__icon" aria-hidden="true">×</span>
+        <div class="alert__body">
+          <p class="alert__title">保存失败</p>
+          <p class="alert__desc">网络中断，改动还在本页，恢复后可重试。</p>
+        </div>
+      </div>
+      <p class="cmp__why">
+        去掉颜色，<strong>「×」与「保存失败」</strong>仍然说清了发生什么、影响什么。
+      </p>
+    </div>
+  </div>
+
+  <div class="cmp">
+    <div class="cmp__pane cmp__bad" data-bad=".alert|count|>=4">
+      <h3>❌ 每一条提醒都用 alert</h3>
+      <div class="alert-list">
+        <div class="alert alert--info"><span class="alert__icon" aria-hidden="true">i</span><div class="alert__body"><p class="alert__title">支持导出 CSV</p></div></div>
+        <div class="alert alert--info"><span class="alert__icon" aria-hidden="true">i</span><div class="alert__body"><p class="alert__title">可按列排序</p></div></div>
+        <div class="alert alert--warning"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p class="alert__title">2 家未披露</p></div></div>
+        <div class="alert alert--info"><span class="alert__icon" aria-hidden="true">i</span><div class="alert__body"><p class="alert__title">数据截至 11-23</p></div></div>
+      </div>
+      <p class="cmp__why">
+        四条里只有一条会让读者做错事。<strong>当每条都在喊，读者学会的是全部无视</strong>——
+        包括那条真正要紧的。
+      </p>
+    </div>
+    <div class="cmp__pane cmp__good" data-good=".alert|count|<=2">
+      <h3>✅ 一页最多一两条，只留「不看会做错事」的</h3>
+      <div class="alert-list">
+        <div class="alert alert--warning"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p class="alert__title">2 家未披露</p><p class="alert__desc">按上期估算，仅作参考。</p></div></div>
+      </div>
+      <p class="cmp__why">
+        其余信息放进页面自己的位置（脚注、表头说明、帮助文字）。
+        <strong>alert 的稀缺性就是它的效力。</strong>
+      </p>
+    </div>
+  </div>
+
+  <div class="box bad" data-claim-skip="差别在 ARIA live 区域的行为：页面加载时就在的 alert 若带 role=alert，读屏会在载入时一口气念出来；两栏视觉与结构完全相同，demo-claim 没有「读屏播报」指标，由 a11y-ax 的无障碍树快照与 alert-check 的「静态 alert 不带 live 角色」判据单独守">
+    <h3>反例：给页面加载时就在的 alert 加 role="alert"</h3>
+    <div class="alert-list">
+      <div class="alert alert--info" role="alert">
+        <span class="alert__icon" aria-hidden="true">i</span>
+        <div class="alert__body">
+          <p class="alert__title">数据截至 11-23 收盘</p>
+        </div>
+      </div>
+    </div>
+    <p class="small">
+      <code>role="alert"</code> 是<strong>打断式</strong>播报：读屏会立刻念出来。
+      页面一加载就有 3 条 alert，读者还没开始读正文，就被连续打断三次。
+      <strong>只有「载入之后才动态插入」的 alert 才需要 live 角色</strong>：
+      紧急用 <code>role="alert"</code>，一般用 <code>role="status"</code>，由使用者按场景加。
+    </p>
+  </div>
+
+  <h2 class="rule-top">强制高对比模式</h2>
+  <p class="small">
+    Windows 的高对比模式会覆盖底色。本组件在
+    <code>@media (forced-colors: active)</code> 下把边框与字形换成 <code>CanvasText</code> ——
+    <strong>靠边框和字形保住「这是一条提示」，不靠底色</strong>。
+    这一段无法在本机验证（需要系统级开关）。
+  </p>
+</main>
+</body>
+</html>

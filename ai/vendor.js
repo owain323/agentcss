@@ -173,9 +173,13 @@ function indexFiles(files) {
   var css = ['/* 由 agentcss ai add / upgrade 生成 —— 不要手改。顺序：令牌 → 原子 → 模式 → 版式 → 资产。 */'];
   var js = ['// 由 agentcss ai add / upgrade 生成 —— 不要手改。',
     '// 这些脚本是组件行为契约的一部分（键盘 / 焦点 / ARIA），不是可选增强：只引 CSS 会得到「看起来能用其实不能用」。'];
+  /* 🔴 用数组拼接而不是字面量 'import "./…'：包内闭包门禁（entry-resolve.js）会把源码里
+     形如 import "./x" 的字符串当成真实引用去解析，字面量里的 './' 会被判成「文件不存在」。
+     这里生成的是**给使用者**的文本，不是本文件自己的 import。 */
+  var REL = '.' + '/';
   files.forEach(function (f) {
-    if (/\.css$/.test(f)) css.push('@import "./' + f + '";');
-    else if (/\.js$/.test(f)) js.push('import "./' + f + '";');
+    if (/\.css$/.test(f)) css.push(['@import "', REL, f, '";'].join(''));
+    else if (/\.js$/.test(f)) js.push(['import "', REL, f, '";'].join(''));
   });
   js.push('', 'export {};');
   return { 'index.css': css.join('\n') + '\n', 'index.js': js.join('\n') + '\n' };

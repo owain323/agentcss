@@ -5,7 +5,7 @@
       "raw": 4315
     },
     "01-tokens/behavior/dismissable.js": {
-      "gzip": 3383,
+      "gzip": 3384,
       "raw": 7614
     },
     "01-tokens/behavior/emit.js": {
@@ -21,31 +21,31 @@
       "raw": 2222
     },
     "01-tokens/behavior/roving.js": {
-      "gzip": 3220,
+      "gzip": 3217,
       "raw": 7637
     },
     "01-tokens/behavior/typeahead.js": {
-      "gzip": 2560,
+      "gzip": 2561,
       "raw": 5878
     },
     "01-tokens/focus-ring.css": {
-      "gzip": 2108,
+      "gzip": 2109,
       "raw": 5633
     },
     "01-tokens/market.css": {
-      "gzip": 1826,
-      "raw": 3662
+      "gzip": 1822,
+      "raw": 3659
     },
     "01-tokens/page.css": {
-      "gzip": 8498,
-      "raw": 20227
+      "gzip": 8452,
+      "raw": 20224
     },
     "01-tokens/polyfill.js": {
-      "gzip": 2098,
+      "gzip": 2099,
       "raw": 4970
     },
     "01-tokens/scrollbar.css": {
-      "gzip": 2609,
+      "gzip": 2606,
       "raw": 7445
     },
     "01-tokens/theme-toggle.js": {
@@ -53,47 +53,51 @@
       "raw": 4647
     },
     "01-tokens/tokens.core.css": {
-      "gzip": 19687,
-      "raw": 52210
+      "gzip": 19493,
+      "raw": 52115
     },
     "01-tokens/tokens.css": {
-      "gzip": 25651,
-      "raw": 66548
+      "gzip": 25402,
+      "raw": 66453
     },
     "01-tokens/typography.css": {
-      "gzip": 3834,
+      "gzip": 3830,
       "raw": 7893
     },
+    "02-primitives/alert/alert.css": {
+      "gzip": 2849,
+      "raw": 6028
+    },
     "02-primitives/badge/badge.css": {
-      "gzip": 2816,
+      "gzip": 2813,
       "raw": 6287
     },
     "02-primitives/button/button.css": {
-      "gzip": 6547,
+      "gzip": 6517,
       "raw": 16050
     },
     "02-primitives/card/card.css": {
-      "gzip": 4199,
+      "gzip": 4193,
       "raw": 10621
     },
     "02-primitives/choice/choice.css": {
-      "gzip": 6435,
-      "raw": 17988
+      "gzip": 6407,
+      "raw": 17972
     },
     "02-primitives/combobox/combobox.css": {
-      "gzip": 2893,
+      "gzip": 2895,
       "raw": 7168
     },
     "02-primitives/combobox/combobox.js": {
-      "gzip": 9544,
+      "gzip": 9502,
       "raw": 26326
     },
     "02-primitives/date-range/date-range.css": {
-      "gzip": 2253,
+      "gzip": 2254,
       "raw": 6201
     },
     "02-primitives/date-range/date-range.js": {
-      "gzip": 5717,
+      "gzip": 5705,
       "raw": 14867
     },
     "02-primitives/delta/delta.css": {
@@ -101,31 +105,31 @@
       "raw": 5627
     },
     "02-primitives/input/input.css": {
-      "gzip": 4047,
+      "gzip": 4040,
       "raw": 11054
     },
     "02-primitives/metric/metric.css": {
-      "gzip": 3275,
+      "gzip": 3278,
       "raw": 6988
     },
     "02-primitives/popover/popover.css": {
-      "gzip": 2610,
-      "raw": 8018
+      "gzip": 2601,
+      "raw": 8007
     },
     "02-primitives/popover/popover.js": {
-      "gzip": 5571,
+      "gzip": 5558,
       "raw": 13882
     },
     "02-primitives/progress/progress.css": {
-      "gzip": 4382,
+      "gzip": 4375,
       "raw": 11338
     },
     "02-primitives/select/select.css": {
-      "gzip": 2623,
-      "raw": 5827
+      "gzip": 2607,
+      "raw": 5767
     },
     "02-primitives/select/select.js": {
-      "gzip": 11375,
+      "gzip": 11324,
       "raw": 31191
     },
     "02-primitives/separator/separator.css": {
@@ -137,39 +141,39 @@
       "raw": 4403
     },
     "02-primitives/switch/switch.css": {
-      "gzip": 9076,
+      "gzip": 9035,
       "raw": 22394
     },
     "02-primitives/timeline/timeline.css": {
-      "gzip": 3324,
+      "gzip": 3323,
       "raw": 7272
     },
     "02-primitives/upload/upload.css": {
-      "gzip": 7801,
+      "gzip": 7773,
       "raw": 21009
     },
     "02-primitives/upload/upload.js": {
-      "gzip": 12109,
+      "gzip": 12041,
       "raw": 34539
     },
     "03-patterns/accordion/accordion.css": {
-      "gzip": 7171,
+      "gzip": 7130,
       "raw": 18445
     },
     "03-patterns/accordion/accordion.js": {
-      "gzip": 7664,
+      "gzip": 7648,
       "raw": 18415
     },
     "03-patterns/content/content.css": {
-      "gzip": 5126,
-      "raw": 12462
+      "gzip": 5099,
+      "raw": 12454
     },
     "03-patterns/drawer/drawer.css": {
-      "gzip": 2758,
-      "raw": 6078
+      "gzip": 2750,
+      "raw": 6070
     },
     "03-patterns/drawer/drawer.js": {
-      "gzip": 9336,
+      "gzip": 9307,
       "raw": 23220
     },
     "03-patterns/dropdown/dropdown.css": {
@@ -177,71 +181,71 @@
       "raw": 4044
     },
     "03-patterns/dropdown/dropdown.js": {
-      "gzip": 9113,
+      "gzip": 9076,
       "raw": 24256
     },
     "03-patterns/form-validation/form-validation.css": {
-      "gzip": 5043,
-      "raw": 12218
+      "gzip": 5024,
+      "raw": 12194
     },
     "03-patterns/form-validation/form-validation.js": {
-      "gzip": 4519,
+      "gzip": 4511,
       "raw": 11734
     },
     "03-patterns/list/flip.js": {
-      "gzip": 3385,
+      "gzip": 3382,
       "raw": 7915
     },
     "03-patterns/list/list.css": {
-      "gzip": 2443,
+      "gzip": 2441,
       "raw": 6212
     },
     "03-patterns/nav/nav.css": {
-      "gzip": 5065,
+      "gzip": 5044,
       "raw": 13644
     },
     "03-patterns/nav/nav.js": {
-      "gzip": 7580,
+      "gzip": 7552,
       "raw": 19912
     },
     "03-patterns/nav/toc.js": {
-      "gzip": 2274,
+      "gzip": 2275,
       "raw": 4652
     },
     "03-patterns/overlay/overlay.css": {
-      "gzip": 5656,
-      "raw": 13515
+      "gzip": 5625,
+      "raw": 13499
     },
     "03-patterns/overlay/overlay.js": {
-      "gzip": 12710,
+      "gzip": 12650,
       "raw": 34137
     },
     "03-patterns/pagination/pagination.css": {
-      "gzip": 3645,
-      "raw": 8250
+      "gzip": 3636,
+      "raw": 8239
     },
     "03-patterns/pagination/pagination.js": {
-      "gzip": 7805,
+      "gzip": 7773,
       "raw": 19492
     },
     "03-patterns/reveal/reveal.css": {
-      "gzip": 2082,
+      "gzip": 2084,
       "raw": 4652
     },
     "03-patterns/reveal/reveal.js": {
-      "gzip": 3472,
+      "gzip": 3478,
       "raw": 8499
     },
     "03-patterns/states/states.css": {
-      "gzip": 4523,
-      "raw": 11285
+      "gzip": 4505,
+      "raw": 11277
     },
     "03-patterns/tabs/tabs.css": {
-      "gzip": 2800,
+      "gzip": 2799,
       "raw": 6238
     },
     "03-patterns/tabs/tabs.js": {
-      "gzip": 4901,
+      "gzip": 4882,
       "raw": 12324
     },
     "03-patterns/tooltip/tooltip.css": {
@@ -249,27 +253,27 @@
       "raw": 4277
     },
     "03-patterns/tooltip/tooltip.js": {
-      "gzip": 10837,
+      "gzip": 10784,
       "raw": 27654
     },
     "03-patterns/tree/tree.css": {
-      "gzip": 2030,
+      "gzip": 2031,
       "raw": 4305
     },
     "03-patterns/tree/tree.js": {
-      "gzip": 8288,
+      "gzip": 8251,
       "raw": 22141
     },
     "04-recipes/analysis-report/analysis-report.css": {
-      "gzip": 3387,
+      "gzip": 3382,
       "raw": 8640
     },
     "04-recipes/app-shell/app-shell.css": {
-      "gzip": 9962,
+      "gzip": 9895,
       "raw": 25487
     },
     "04-recipes/app-shell/shell-nav.js": {
-      "gzip": 6032,
+      "gzip": 6015,
       "raw": 13840
     },
     "04-recipes/detail-page/detail-page.css": {
@@ -277,31 +281,31 @@
       "raw": 5810
     },
     "04-recipes/report/report.css": {
-      "gzip": 7810,
+      "gzip": 7790,
       "raw": 19138
     },
     "04-recipes/table/table.css": {
-      "gzip": 7361,
+      "gzip": 7334,
       "raw": 18560
     },
     "04-recipes/tierA-tokens.css": {
-      "gzip": 2135,
+      "gzip": 2137,
       "raw": 5495
     },
     "09-assets/bar/bar.css": {
-      "gzip": 3271,
-      "raw": 6709
+      "gzip": 3261,
+      "raw": 6685
     },
     "09-assets/bar/bar.js": {
-      "gzip": 6926,
+      "gzip": 6910,
       "raw": 16227
     },
     "09-assets/echarts-adapter/echarts-adapter.js": {
-      "gzip": 5593,
-      "raw": 13874
+      "gzip": 5570,
+      "raw": 13867
     },
     "09-assets/icons-anim/icons-anim.css": {
-      "gzip": 2436,
+      "gzip": 2434,
       "raw": 5821
     },
     "09-assets/model-viewer/model-viewer.css": {
@@ -309,27 +313,27 @@
       "raw": 4070
     },
     "09-assets/model-viewer/model-viewer.js": {
-      "gzip": 8486,
+      "gzip": 8441,
       "raw": 21019
     },
     "09-assets/scientific-plot/scientific-plot.css": {
-      "gzip": 2514,
+      "gzip": 2515,
       "raw": 6215
     },
     "09-assets/scientific-plot/scientific-plot.js": {
-      "gzip": 9758,
+      "gzip": 9716,
       "raw": 26817
     },
     "09-assets/sparkline/sparkline.css": {
-      "gzip": 3575,
+      "gzip": 3574,
       "raw": 7422
     },
     "09-assets/sparkline/sparkline.js": {
-      "gzip": 10095,
+      "gzip": 10051,
       "raw": 24082
     }
   },
   "tolerance_percent": 5.0,
-  "total_gzip": 435163,
-  "total_raw": 1089928
+  "total_gzip": 436352,
+  "total_raw": 1095567
 }

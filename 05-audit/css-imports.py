@@ -48,7 +48,7 @@ BASE = ('tokens.css', 'typography.css', 'focus-ring.css')
 #    刻意**不含** row / state / item / label / box / wrap 这类通用词 ——
 #    它们在多个组件里各有含义，按它们报错必然误报（实测 4 个）。
 PREFIXED = set()
-for _p in ('btn', 'badge', 'card', 'field', 'select', 'combo', 'date-range',
+for _p in ('btn', 'alert', 'badge', 'card', 'field', 'select', 'combo', 'date-range',
            'drange', 'tree', 'dd', 'nav', 'tab', 'acc', 'overlay', 'toast',
            'dialog', 'drawer', 'list', 'switch', 'choice', 'pagination',
            'bar', 'spark', 'model', 'sep', 'state', 'form'):

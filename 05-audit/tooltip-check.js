@@ -4,6 +4,8 @@ const kit = require('./contract-kit.js');
 const path = require('path');
 // ⭐ 库根用 __dirname 推导，不写死绝对路径（否则会泄漏本地目录结构）
 const REPO = path.resolve(__dirname, '..');
+/* 触发器与气泡的最大间隙（px）：指针要在 80ms 宽限内走完它。判据 ② 同时断言这一点。 */
+const GRACE_MAX_GAP = 2;
 
 /**
  * tooltip-check.js — 文字提示契约（总 C1 /
@@ -367,20 +369,27 @@ const REPO = path.resolve(__dirname, '..');
         });
         if (!setup) return { ok: false, note: '🔴 探针装不上' };
         await new Promise((r) => setTimeout(r, 250));
-        /* 指针滑进气泡：先离开触发器（触发 80ms 宽限），再 hover 气泡 */
-        await p.evaluate(() => {
+        /* 指针滑进气泡：先离开触发器（开始 80ms 宽限），再「进入」气泡。
+           🔴 两个事件在**同一个 JS 任务里同步派发** ⇒ 与 CI 负载无关。
+           旧写法是 mouseleave → sleep(40ms) → evaluate 取坐标（一次 CDP 往返）→ mouse.move（又一次往返）：
+           想证明「宽限窗口内能到」，却把往返延迟也算进了这 80ms —— 慢的 runner 上整条链路超过 80ms，
+           气泡就**按设计**收起，门禁假红（nightly 2026-11-25 实测：气泡仍开=false）。
+           判据的前提是「在窗口内到达」，不是「CDP 够不够快」。
+           物理前提（指针真能在窗口内走完 el→tip）由下面的间隙断言守：气泡必须紧贴触发器。 */
+        const crossing = await p.evaluate(() => {
           const el = document.getElementById('tt-hover-in');
-          el.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
-        });
-        await new Promise((r) => setTimeout(r, 40));   /* 宽限窗口内 */
-        const tipBox = await p.evaluate(() => {
           const tip = [...document.querySelectorAll('.tooltip')].pop();
           if (!tip) return null;
-          const r = tip.getBoundingClientRect();
-          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+          const a = el.getBoundingClientRect(), b = tip.getBoundingClientRect();
+          const gap = Math.max(0, b.top - a.bottom, a.top - b.bottom, b.left - a.right, a.left - b.right);
+          el.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+          /* 离开的**同一刻**气泡必须还开着 —— 这是「宽限」存在的证据，也是旧实现
+             （leave 同步收）的判别点：那种实现在这里就已经关了，后面的 enter 只是把它重开。 */
+          const openAfterLeave = tip.getAttribute('data-state') === 'open';
+          tip.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+          return { gap: Math.round(gap), openAfterLeave: openAfterLeave };
         });
         let hovered = null;
-        if (tipBox) { await p.mouse.move(tipBox.x, tipBox.y); }
         await new Promise((r) => setTimeout(r, 300));
         hovered = await p.evaluate(() => {
           const tip = [...document.querySelectorAll('.tooltip')].pop();
@@ -389,8 +398,11 @@ const REPO = path.resolve(__dirname, '..');
           if (el) { try { window.Tooltip.detach(el); } catch (e) {} el.remove(); }
           return alive;
         });
-        return { ok: hovered === true,
-                 note: '离开触发器 40ms 后滑入气泡中心：气泡仍开=' + hovered };
+        const gapOk = !!crossing && crossing.gap <= GRACE_MAX_GAP;
+        const graceOk = !!crossing && crossing.openAfterLeave === true;
+        return { ok: hovered === true && gapOk && graceOk,
+                 note: '离开瞬间仍开=' + (crossing ? crossing.openAfterLeave : '?') + ' · 同一任务内进入气泡后仍开=' + hovered
+                   + ' · 触发器与气泡间隙 ' + (crossing ? crossing.gap : '?') + 'px（上限 ' + GRACE_MAX_GAP + 'px，保证指针能在 80ms 宽限内走完）' };
       },
 
       /* ⑦ 悬停能弹出、移开能关（attach 路径 —— 0.27 修的真缺陷）

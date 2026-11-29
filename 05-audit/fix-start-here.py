@@ -35,6 +35,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHEN = {
     'button': '几乎总要',
     'input': '有表单就要',
+    'alert': '有一条读者不看会做错事、又要留在页面上的信息就要',
     'badge': '有状态标记就要（"已披露""停牌"）',
     'card': '有分组内容就要',
     'choice': '单选 / 多选就要',

@@ -33,6 +33,7 @@
      库级规则（tokens.css）写得不够特异，就会被后加载的组件 CSS 盖掉，
      而且不报错、产物看起来完全正常（E254）。反向控制会把 tokens.css
      就地改写成「去掉 .tabs 前缀」的版本，验证门禁真的看得见这件事。 -->
+<link rel="stylesheet" href="../../../02-primitives/alert/alert.css">
 <link rel="stylesheet" href="../../../02-primitives/button/button.css">
 <link rel="stylesheet" href="../../../02-primitives/card/card.css">
 <link rel="stylesheet" href="../../../02-primitives/metric/metric.css">
@@ -173,6 +174,10 @@
 </div>
 
 <!-- ============ card / metric / 图表 ============ -->
+<div class="fx"><b>.alert → keep-together</b>
+<div class="alert alert--warning"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p class="alert__title">提示条不从中间被切开</p><p class="alert__desc">切开后下半条没有标题。</p></div></div>
+</div>
+
 <div class="fx"><b>.card → keep-together</b>
   <div class="card"><div class="card__body">卡片不从中间被切开。</div></div>
 </div>

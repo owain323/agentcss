@@ -74,6 +74,7 @@ const FILES = [
   'README.zh-CN.md',
   'types/index.d.ts',
   'llms.txt',
+  'docs/FRAMEWORKS.md',
 ];
 
 /* 显式豁免：含 agentcss 字面路径、但**不是**对外承诺的文档。

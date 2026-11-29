@@ -8,8 +8,8 @@
     "beta": "有 demo + 专属门禁，但**下面至少有一条没过**：① 状态仍用 .is-* class 表达（违反 INVARIANT I-8）；② 该收编到微行为核的行为还是**手写副本**（manual）或**根本没做**（gap） ⇒ 改一处不会全库跟着变（I-14 的病）",
     "stable": "以上四条全过：有 demo + 专属门禁 + 状态全在 data-* 属性上 + 行为零欠账",
     "$note": "成熟度是【计算出来的】，不是拍的。手写把某个组件改成 stable 而它还有 manual / gap ⇒ 门禁会红。",
-    "$whyFourth": "🔴 为什么第四条判据不能省：用前三条时多数组件会**全是 stable** ⇒ ladder 没有任何鉴别力（对标 Primer 六档阶梯，每档都有硬判据）。补上「行为欠账」这一条后：**stable 41 / beta 0**（本行由生成器算出，不要手改）。全库达标时 ladder 靠**正向控制**证明还有鉴别力（maturity-gate ③：塞一条合成债务必须降 beta），不是靠\"总得留几个 beta\"。",
-    "$strictImpact": "✅ strict 档位放行全部 41 个组件 —— 没有任何组件带着未收编的手写行为或未做的行为（本行由生成器算出，不要手改）"
+    "$whyFourth": "🔴 为什么第四条判据不能省：用前三条时多数组件会**全是 stable** ⇒ ladder 没有任何鉴别力（对标 Primer 六档阶梯，每档都有硬判据）。补上「行为欠账」这一条后：**stable 42 / beta 0**（本行由生成器算出，不要手改）。全库达标时 ladder 靠**正向控制**证明还有鉴别力（maturity-gate ③：塞一条合成债务必须降 beta），不是靠\"总得留几个 beta\"。",
+    "$strictImpact": "✅ strict 档位放行全部 42 个组件 —— 没有任何组件带着未收编的手写行为或未做的行为（本行由生成器算出，不要手改）"
   },
   "printDefaults": {
     "$comment": "库级打印约定：不属于任何组件，只由 01-tokens/tokens.css 兑现。policy 是有限枚举，每个值对应一组浏览器断言 （见 05-audit/print-policy-gate.js）。",
@@ -52,12 +52,12 @@
     ]
   },
   "summary": {
-    "total": 41,
+    "total": 42,
     "byMaturity": {
-      "stable": 41
+      "stable": 42
     },
     "byTier": {
-      "primitive": 17,
+      "primitive": 18,
       "pattern": 14,
       "recipe": 5,
       "asset": 5
@@ -1231,6 +1231,67 @@
       "global": "Tree",
       "globalAlso": [],
       "behaviorRef": "API.md#tree"
+    },
+    {
+      "id": "alert",
+      "tier": "primitive",
+      "purpose": "页内提示条：读者不看会做错事、要留在页面上的信息（不自动消失、不可关闭）；淡底 + 字形 + 标题，不只靠颜色、不做侧边竖条",
+      "rootClass": "alert",
+      "maturity": "stable",
+      "maturityReasons": {
+        "hasDemo": true,
+        "hasDedicatedGate": true,
+        "statesOnDomAttributes": true,
+        "behaviorDebt": []
+      },
+      "gates": [
+        "alert-check.js"
+      ],
+      "files": {
+        "css": "02-primitives/alert/alert.css",
+        "js": null,
+        "jsAlso": [],
+        "demo": "02-primitives/alert/demo.html"
+      },
+      "pagination": "none",
+      "printPolicy": [
+        {
+          "selector": ".alert",
+          "policy": "keep-together",
+          "why": "切开后下半条没有标题"
+        }
+      ],
+      "slots": [
+        "alert__actions",
+        "alert__body",
+        "alert__desc",
+        "alert__icon",
+        "alert__title"
+      ],
+      "variants": [
+        "alert--danger",
+        "alert--info",
+        "alert--success",
+        "alert--warning"
+      ],
+      "states": {
+        "enum": {},
+        "boolean": [],
+        "legacyClass": []
+      },
+      "aria": {
+        "roles": [
+          "alert",
+          "status"
+        ],
+        "attrs": [
+          "hidden"
+        ]
+      },
+      "usesOtherNamespaces": [],
+      "global": null,
+      "globalAlso": [],
+      "behaviorRef": "API.md#alert"
     },
     {
       "id": "badge",

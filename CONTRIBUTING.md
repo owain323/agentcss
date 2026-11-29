@@ -42,6 +42,14 @@ npm run gate:pre-commit # 提交前：五道秒级判据（实测约 7s）
 把 `bash 05-audit/check-all.sh --pre-commit` 写进 `.git/hooks/pre-commit` 即可；
 本仓不替使用者装 hook —— 提交节奏是个人选择。
 
+### 在 Windows 上跑门禁（两个会让你白查半小时的环境坑）
+
+1. **要用带完整 coreutils 的 bash**（Git for Windows 自带的那个）。PATH 里常有别的精简版 `bash.exe`，
+   `check-all.sh` 里的 `dirname` / `sed` / `mktemp` 会一个个报 `command not found`，
+   最后停在「无法创建临时目录」。
+2. **要把 Python 与控制台切到 UTF-8**（PowerShell：`$env:PYTHONUTF8='1'; chcp 65001`）。
+   默认的 GBK 控制台下，`icon-check` 与 `tsc` 会抛 `UnicodeEncodeError: 'gbk' codec can't encode character`，
+   门禁红了，但**红的是环境，不是代码**——日志里会有一句「上面出现了环境类报错」，先看它。
 全量的门禁条数由 `05-audit/check-all.sh` 实算，**不在文档里写死** —— 新增一道门禁
 就会变，写下来的第二天就是第二个会漂的真值（I-7）。默认 `min(核数, 6)` 路并发；
 组件层要起浏览器，还要逐张比浅色 / 暗色 / RTL 三套视觉基线（按平台分集，

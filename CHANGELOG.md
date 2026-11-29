@@ -18,6 +18,43 @@
 
 ## [Unreleased]
 
+### Added — `alert`（页内提示条）
+
+- **新组件 `02-primitives/alert`**：承载「读者不看会做错事、又要留在页面上」的信息
+  （此前每个使用者各画一条彩色横幅，四种颜色、四套间距）。四种语义（info / success / warning / danger），
+  **淡底 + 字形 + 标题**，不只靠颜色（WCAG 1.4.1）：四种字形互不相同（i · ✓ · ! · ×），标题一定存在。
+  字形用语义色直接画在淡底上，不衬实心色块（白字压饱和色，暗色下会掉到 2.72:1）。
+  对比度实测全部 ≥ 4.5（真实用法里最低 4.82 · danger 浅色）。
+- **不做**：关闭按钮（能关的归 toast / dialog）、自带 ARIA live（页面加载时就在的 alert 不该被念出来，
+  动态插入的由使用者按场景加 `role`）、sticky / fixed、**侧边竖条**——本库的政策是不做竖条
+  （`admission` 门禁的「竖条」判据），起草时加过一根，被这道门禁当场拦下，已删。
+- 专属门禁 `alert-check.js`（9 条专属判据，含「CSS 没有物理方向属性」「没有 :hover / cursor / transition」
+  「静态 alert 不带 live 角色」）；三条变异验证（注入 `margin-left` / `:hover` / `cursor`）都会红。
+- 登记点：meta · printPolicy（keep-together）· a11y 树快照 · 视觉基线（浅 / 暗 / RTL，RTL 命中收录规则 b）·
+  打印标本 · 体积基线 · 文档站 · START-HERE 组件表。
+- **体积预算：走了第 1 次授予**（`05-audit/budget.json` 的 `grants[]` 已记账）。储备在 0.28.1 时已被既有增长用尽
+  （总量比工作上限只低约 1.3 KB），所以新增任何一个组件都会越线，不是 alert 一家吃光的；
+  授予后总量 153.5 KB / 工作上限 163.5 KB / 天花板 172.0 KB（还剩约 18.5 KB ≈ 7 个中等组件）。**三次授予用完后只能删。**
+- ⚠️ **Linux 视觉 / 打印基线未录**：本机只有 Windows。合并前需要派发 `record-baseline` 工作流，
+  否则 CI 的 `visual-stamp` 会因指纹过期而红（这是预期的，不是回归）。
+
+### Fixed — `tooltip` 的 Hoverable 判据不再依赖 CI 延迟
+
+- 旧写法 `mouseleave` → `sleep(40ms)` → CDP 往返 → `mouse.move`（又一次往返），把往返延迟也算进了产品 80ms 宽限，
+  慢 runner 上气泡**按设计**收起，nightly 假红（2026-11-25）。现在 `mouseleave` 与进入气泡的 `mouseenter`
+  在同一个 JS 任务里同步派发；另加「离开的同一刻气泡仍开」与「触发器与气泡间隙 ≤ 2px」两条断言。
+  变异验证：把 `onMouseLeave` 改回同步收（旧实现）⇒ 门禁红。
+
+### Changed — 口径与记录
+
+- README 的「不是 UI kit —— 不做 calendar / upload」与事实矛盾（`upload` 是 stable 组件、`date-range` 也在）。
+  改为「不是大而全的 UI kit」，并如实列出边界：无完整日历、无富文本、无虚拟滚动数据表格、图表只有三种，
+  `upload` 是有意做小的表单级控件。
+- `docs/CI-COMPONENT-TRIAGE.md` 新增 11-24 ~ 11-29 夜间红因台账。其中视觉尺寸漂移**已排除「字体包版本漂移」**
+  （基线录制与 4 次夜间共 5 个 run，镜像 / 字体包版本 / fc-list 条数完全相同），仍为「未分类」——
+  失败 run 的 artifact 下载在受限网络下卡住，没拿到图，不下结论、不重录基线。
+- `CONTRIBUTING.md` 增加「在 Windows 上跑门禁」两个环境坑（精简版 bash 缺 coreutils；GBK 控制台下 `icon-check` / `tsc`
+  抛编码错误，红的是环境不是代码）。
 ### Added — 取用通道：`ai add` / `ai upgrade`
 
 - **`ai add <组件…> --to <目录>`**：不走 npm 的使用者此前只能手写文件清单，实测一个消费方的

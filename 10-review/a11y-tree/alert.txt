@@ -1,0 +1,44 @@
+# alert — 提示条：字形是装饰（aria-hidden）、标题与说明在朗读序列里、静态 alert 不是 live 区域
+# 由 05-audit/a11y-ax.js 生成；这是可访问性树的线性转录，不是录音。
+# 改动的含义是「屏幕阅读器会念的东西变了」。刷新：node 05-audit/a11y-ax.js --update
+RootWebArea "alert · 页内提示条"
+  main
+    heading "alert · 页内提示条" [level=1]
+    paragraph "alert 承载一条 要留在页面上 的信息：读者不看它会做错事， 但又不值得打断他（ dialog ）。它 不会自己消失"
+    heading "四种语义" [level=2]
+    paragraph "数据截至 11-23 收盘"
+    paragraph "之后的成交尚未计入；盘中请以行情终端为准。"
+    paragraph "复核已通过"
+    paragraph "三项口径与上期一致，可以引用。"
+    paragraph "2 家公司的财报尚未披露"
+    paragraph "它们的行已按上期数据估算，并用「估」字标出。结论对这两家仅作参考。"
+    paragraph "该账户已被停用"
+    paragraph "以下操作不可用。如需恢复，请联系管理员。"
+    button "联系管理员"
+    paragraph "每一条都有 不同的字形 和 一定存在的标题文字 （WCAG 1.4.1：不能只靠颜色区分）——去掉颜色也读得懂，颜色只是"
+    heading "只有标题也可以" [level=2]
+    paragraph "本表为估算值，不构成投资建议"
+    heading "反例" [level=2]
+    heading "❌ 只有一块红底，没有字形也没有标题" [level=3]
+    paragraph "出错了"
+    paragraph "色觉障碍下，这块红底和上面的蓝底、黄底 分不出区别 ； 读屏用户拿到的是一句没有上下文的"出错了"。颜色是冗余线索，不能"
+    heading "✅ 字形 + 标题 + 说明" [level=3]
+    paragraph "保存失败"
+    paragraph "网络中断，改动还在本页，恢复后可重试。"
+    paragraph "去掉颜色， 「×」与「保存失败」 仍然说清了发生什么、影响什么。"
+    heading "❌ 每一条提醒都用 alert" [level=3]
+    paragraph "支持导出 CSV"
+    paragraph "可按列排序"
+    paragraph "2 家未披露"
+    paragraph "数据截至 11-23"
+    paragraph "四条里只有一条会让读者做错事。 当每条都在喊，读者学会的是全部无视 —— 包括那条真正要紧的。"
+    heading "✅ 一页最多一两条，只留「不看会做错事」的" [level=3]
+    paragraph "2 家未披露"
+    paragraph "按上期估算，仅作参考。"
+    paragraph "其余信息放进页面自己的位置（脚注、表头说明、帮助文字）。 alert 的稀缺性就是它的效力。"
+    heading "反例：给页面加载时就在的 alert 加 role="alert"" [level=3]
+    alert [live=assertive atomic=true]
+      paragraph "数据截至 11-23 收盘"
+    paragraph "role="alert" 是 打断式 播报：读屏会立刻念出来。 页面一加载就有 3 条 alert，读者还没开始读正文，"
+    heading "强制高对比模式" [level=2]
+    paragraph "Windows 的高对比模式会覆盖底色。本组件在 @media (forced-colors: active) 下把边框"

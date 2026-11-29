@@ -35,6 +35,7 @@ const PAGES = [
   ['02-primitives/button', '按钮'],
   ['02-primitives/input', '输入框'],
   ['02-primitives/card', '卡片'],
+  ['02-primitives/alert', '提示条'],
   ['02-primitives/badge', '徽标'],
   ['02-primitives/choice', '单选/复选'],
   ['02-primitives/switch', '开关'],

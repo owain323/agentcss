@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>alert · 页内提示条 · agentcss</title>
+<meta name="description" content="页内提示条：读者不看会做错事、要留在页面上的信息（不自动消失、不可关闭）；淡底 + 字形 + 标题，不只靠颜色、不做侧边竖条">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%231b4d8f%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%228%22%20width%3D%227%22%20height%3D%227%22%20rx%3D%221.6%22%20fill%3D%22%23fff%22%2F%3E%3Crect%20x%3D%2217%22%20y%3D%228%22%20width%3D%227%22%20height%3D%227%22%20rx%3D%221.6%22%20fill%3D%22%23fff%22%20opacity%3D%22.5%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%2217%22%20width%3D%227%22%20height%3D%227%22%20rx%3D%221.6%22%20fill%3D%22%23fff%22%20opacity%3D%22.5%22%2F%3E%3Crect%20x%3D%2217%22%20y%3D%2217%22%20width%3D%227%22%20height%3D%227%22%20rx%3D%221.6%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
+<link rel="stylesheet" href="../01-tokens/tokens.css">
+<link rel="stylesheet" href="../01-tokens/typography.css">
+<link rel="stylesheet" href="../01-tokens/page.css">
+<!-- 文档页里会出现 `data-market="intl"` 的示例（delta / 约定 / 索引）。
+     不引这个文件，示例就是"写了但没生效"—— 而 `dir-check.js` 判据 ⑧ 会拦住。
+     它是可选增强，0.2 KB，对没有该属性的页面零影响。 -->
+<link rel="stylesheet" href="../01-tokens/market.css">
+<link rel="stylesheet" href="../03-patterns/nav/nav.css">
+<link rel="stylesheet" href="../04-recipes/table/table.css">
+<link rel="stylesheet" href="guide.css">
+<link rel="icon" href="data:,">
+</head>
+<body class="page">
+<a href="#main" class="skip">跳到主内容</a>
+<header class="g-top">
+  <div class="g-top__in">
+    <a class="g-brand" href="index.html">agentcss</a>
+    <span class="g-sep" aria-hidden="true">/</span>
+    <span class="g-where">alert · 页内提示条</span>
+    <a class="g-jump" href="../02-primitives/alert/demo.html">打开示例<span aria-hidden="true"> →</span></a>
+  </div>
+</header>
+<div class="g-layout">
+  <main id="main" class="g-main">
+    <p class="g-kicker">基础组件 · stable</p>
+    <h1>alert · 页内提示条</h1>
+    <p class="lede">页内提示条：读者不看会做错事、要留在页面上的信息（不自动消失、不可关闭）；淡底 + 字形 + 标题，不只靠颜色、不做侧边竖条</p>
+    <ul class="g-meta"><li><a href="../02-primitives/alert/demo.html"><code>02-primitives/alert/demo.html</code></a></li><li><a href="../02-primitives/alert/alert.css"><code>02-primitives/alert/alert.css</code></a></li></ul>
+<figure class="g-live"><figcaption class="g-live__cap"><span class="g-live__tag">在这页里直接跑</span>下面是 alert · 页内提示条 的真实示例页，全套状态都在里面；<a href="../02-primitives/alert/demo.html">单独打开</a>可以看到完整尺寸。</figcaption><iframe class="g-live__frame" src="../02-primitives/alert/demo.html" title="alert · 页内提示条 的可运行示例" loading="lazy"></iframe></figure><script src="live.js" defer></script>
+    <article class="g-doc">
+<p>承载一条<strong>要留在页面上</strong>的信息：读者不看它会做错事，但又不值得打断他。</p>
+<h2 id="s2">怎么选<a class="anchor" href="#s2" aria-label="本节直链">#</a></h2>
+<p>判据只有一条：<strong>读者不看它，会不会做错事？</strong></p>
+<div class="table" tabindex="0" role="region" aria-label="怎么选（可横向滚动）"><table>
+<thead><tr>
+<th>情况</th><th>用</th>
+</tr></thead>
+<tbody>
+<tr><td>会做错事，且信息要留在页面上</td><td><strong>alert</strong></td></tr>
+<tr><td>只是告诉一声「保存好了」</td><td><code>toast</code>（<code>03-patterns/overlay</code>）</td></tr>
+<tr><td>只是给一个条目贴个状态词</td><td><code>badge</code></td></tr>
+<tr><td>必须打断读者、等他确认</td><td><code>dialog</code>（<code>03-patterns/overlay</code>）</td></tr>
+</tbody>
+</table></div>
+<h2 id="s3">类<a class="anchor" href="#s3" aria-label="本节直链">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="类（可横向滚动）"><table>
+<thead><tr>
+<th>类</th><th>作用</th>
+</tr></thead>
+<tbody>
+<tr><td><code>.alert</code></td><td>基础（不带语义时是 info 色）</td></tr>
+<tr><td><code>.alert--info</code> / <code>--success</code> / <code>--warning</code> / <code>--danger</code></td><td>四种语义（淡底）</td></tr>
+<tr><td><code>.alert__icon</code></td><td>字形（<code>i</code> · <code>✓</code> · <code>!</code> · <code>×</code>），<strong><code>aria-hidden=&quot;true&quot;</code></strong></td></tr>
+<tr><td><code>.alert__body</code></td><td>文字区</td></tr>
+<tr><td><code>.alert__title</code></td><td>标题——<strong>一定要有</strong></td></tr>
+<tr><td><code>.alert__desc</code></td><td>说明（可省）</td></tr>
+<tr><td><code>.alert__actions</code></td><td>操作区（一两个 <code>button</code> / 链接）</td></tr>
+</tbody>
+</table></div>
+<h2 id="s4">用法<a class="anchor" href="#s4" aria-label="本节直链">#</a></h2>
+<pre class="code" tabindex="0"><code class="language-html">&lt;div class=&quot;alert alert--warning&quot;&gt;
+  &lt;span class=&quot;alert__icon&quot; aria-hidden=&quot;true&quot;&gt;!&lt;/span&gt;
+  &lt;div class=&quot;alert__body&quot;&gt;
+    &lt;p class=&quot;alert__title&quot;&gt;2 家公司的财报尚未披露&lt;/p&gt;
+    &lt;p class=&quot;alert__desc&quot;&gt;它们的行已按上期数据估算，结论仅作参考。&lt;/p&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;!-- 载入之后才动态插入的：按紧急程度加 live 角色 --&gt;
+&lt;div class=&quot;alert alert--danger&quot; role=&quot;alert&quot;&gt; … &lt;/div&gt;   &lt;!-- 紧急，打断式 --&gt;
+&lt;div class=&quot;alert alert--info&quot; role=&quot;status&quot;&gt; … &lt;/div&gt;    &lt;!-- 一般，礼貌式 --&gt;</code></pre>
+<h2 id="s5">三条硬规矩<a class="anchor" href="#s5" aria-label="本节直链">#</a></h2>
+<p><strong>1. 标题和字形都要有。</strong> WCAG 1.4.1：不能只靠颜色区分。warning 与 danger 在色觉障碍下容易混，所以每种语义有<strong>不同的字形</strong>，且标题文字一定存在；颜色只是冗余线索。</p>
+<p><strong>2. 页面加载时就在的 alert 不要加 live 角色。</strong> <code>role=&quot;alert&quot;</code> 是打断式播报，载入时一口气念出来会打断读者。只有动态插入的才需要。</p>
+<p><strong>3. 一页最多一两条。</strong> 每条提醒都用 alert，读者学会的是全部无视——包括真正要紧的那条。</p>
+<h2 id="s6">为什么是「淡底 + 字形 + 标题」，没有侧边竖条<a class="anchor" href="#s6" aria-label="本节直链">#</a></h2>
+<p>本库的政策是<strong>不做竖条</strong>（GitHub callout / Vercel 常见的那根）：它是与内容无关的硬边，视觉噪声大于信息量，历史上删过三处。字形 + 标题已经承担了「这是哪一类」，再加一根色条只是第三份冗余。</p>
+<p>字形也不衬实心色块：白字压在饱和色上，暗色下对比度会掉到 2.72:1（<code>badge</code> 的反例同款，浅色下看不出来）。所以字形用语义色直接画在淡底上。本库令牌实测（浅 / 暗）：</p>
+<div class="table" tabindex="0" role="region" aria-label="为什么是「淡底 + 字形 + 标题」，没有侧边竖条（可横向滚动）"><table>
+<thead><tr>
+<th>组合</th><th>浅色</th><th>暗色</th>
+</tr></thead>
+<tbody>
+<tr><td><code>--text-primary</code> 压四种淡底</td><td>15.55–15.88</td><td>11.66–13.00</td></tr>
+<tr><td><code>--text-secondary</code> 压四种淡底</td><td>6.57–6.70</td><td>7.07–7.88</td></tr>
+<tr><td>语义色压自己的淡底（字形）</td><td>4.82–6.01</td><td>5.25–5.92</td></tr>
+</tbody>
+</table></div>
+<p><strong>全部 ≥ 4.5</strong> ⇒ 不需要为 alert 单独调色。</p>
+<h2 id="s7">RTL<a class="anchor" href="#s7" aria-label="本节直链">#</a></h2>
+<p>字形与文字是 flex 的先后顺序，间距用 <code>padding-inline</code> / <code>gap</code>：阿拉伯语 / 希伯来语下字形自动换到右侧。</p>
+<h2 id="s8">不做什么<a class="anchor" href="#s8" aria-label="本节直链">#</a></h2>
+<ul><li>❌ <strong>不做关闭按钮。</strong> 能被关掉的提示是 toast / dialog 的职责；alert 的承诺是「留在页面上」。</li><li>❌ <strong>不自带 ARIA live。</strong> 见第 2 条。</li><li>❌ <strong>不做 sticky / fixed。</strong> 浮在屏幕上的是 toast。</li></ul>
+<h2 id="s9">反例<a class="anchor" href="#s9" aria-label="本节直链">#</a></h2>
+<ul><li>❌ <strong>只有一块红底，没有字形也没有标题</strong> —— 色觉障碍下这块红底和蓝底、黄底分不出区别；读屏用户拿到的是一句没有上下文的&quot;出错了&quot;。颜色是冗余线索，不能是唯一线索</li><li>❌ <strong>每一条提醒都用 alert</strong> —— 四条里只有一条会让读者做错事。当每条都在喊，读者学会的是全部无视；其余信息放进页面自己的位置（脚注、表头说明、帮助文字）</li><li>❌ <strong>给页面加载时就在的 alert 加 <code>role=&quot;alert&quot;</code></strong> —— 打断式播报，页面一加载就有 3 条，读者还没开始读正文就被连续打断三次</li><li>❌ <strong>用 <code>alert</code> 做「保存成功」</strong> —— 那是一闪而过的反馈，该用 <code>toast</code>；alert 会一直占着页面，读者要多读一条已经过期的信息</li><li>❌ <strong>给 alert 加左侧竖条</strong> —— 本库政策是不做竖条（视觉噪声大于信息量，<code>admission</code> 门禁守着）；语义由字形 + 标题承担</li><li>❌ <strong>给 alert 加 <code>position: fixed</code> 浮在屏幕上</strong> —— 那是 toast 的职责，alert 的承诺是&quot;在页面流里&quot;</li></ul>
+<h2 id="s10">尺寸<a class="anchor" href="#s10" aria-label="本节直链">#</a></h2>
+<p>最小高度由内容决定；字形 20×20。</p>
+<h2 id="s11">验证<a class="anchor" href="#s11" aria-label="本节直链">#</a></h2>
+<ul><li><code>component-contrast.py</code>：<code>--text-primary</code> / <code>--text-secondary</code> 压四种淡底，两套配色全过</li><li><code>alert-check.js</code>：四种语义齐全 / 字形与标题都在 / 字形 <code>aria-hidden</code> / 静态 alert 不带 live 角色 / CSS 里没有物理方向属性（RTL）/ 没有 <code>:hover</code>（它不可点）</li></ul>
+    </article>
+    <nav class="g-pager" aria-label="上一页 / 下一页">
+      
+      <a class="g-pager__link g-pager__link--next" href="badge.html"><span>下一页</span>badge · 状态标记</a>
+    </nav>
+  </main>
+  <aside class="g-side">
+    <p class="g-side__title" id="toc-title">本页目录</p>
+    <ul class="g-toc"><li><a href="#s2">怎么选</a></li><li><a href="#s3">类</a></li><li><a href="#s4">用法</a></li><li><a href="#s5">三条硬规矩</a></li><li><a href="#s6">为什么是「淡底 + 字形 + 标题」，没有侧边竖条</a></li><li><a href="#s7">RTL</a></li><li><a href="#s8">不做什么</a></li><li><a href="#s9">反例</a></li><li><a href="#s10">尺寸</a></li><li><a href="#s11">验证</a></li></ul>
+  </aside>
+</div>
+<footer class="g-foot">
+  <p>v0.28.1 · 零第三方运行时依赖 · 组件数 42</p>
+</footer>
+</body>
+</html>

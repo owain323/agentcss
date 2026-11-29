@@ -1,0 +1,135 @@
+/* ============================================================================
+   Alert — 页内提示条（持久，不会自己消失）
+   ============================================================================
+   依赖：01-tokens/tokens.css
+
+   它解决什么
+   ----------
+   页面里有一类信息既不是「状态词」（badge），也不是「一闪而过的反馈」（toast）：
+   "本页数据截至 11-23，之后的成交未计入""该账户已被停用，以下操作不可用"。
+   它必须**留在页面上**，直到读者读到、或问题被解决。以前每个使用者各画一条彩色横幅，
+   四种颜色、四套间距、有的靠 !important 压住正文样式。
+
+   🔴 怎么选（判据只有一条：读者不看它，会不会做错事？）
+   -----------------------------------------------------
+     会做错事，且信息要留在页面上  → alert
+     只是告诉一声「保存好了」       → toast（03-patterns/overlay）
+     只是给一个条目贴个状态词       → badge
+     必须打断读者、等他确认          → dialog（03-patterns/overlay）
+
+   为什么是「淡底 + 字形图标 + 文字标题」，没有侧边竖条
+   ----------------------------------------------------------
+   WCAG 1.4.1：不能只靠颜色区分。四种语义里至少两种（warning / danger）在色觉障碍下
+   容易混 ⇒ 每种都有**不同的字形**（i · ✓ · ! · ×）和**一定存在的标题文字**，
+   颜色只是冗余线索。
+
+   🔴 为什么**没有**侧边竖条（GitHub callout / Vercel 常见的那根）
+   本库的政策是不做竖条：它是与内容无关的硬边，视觉噪声大于信息量，
+   历史上删过三处（见 05-audit/admission-gate.py 的「竖条」判据）。
+   字形 + 标题已经承担了「这是哪一类」，再加一根色条只是第三份冗余。字形不用实心色块衬底：白字压在饱和色上，暗色下对比度会掉到
+   2.72:1（badge 的反例同款，浅色下看不出来）。⇒ 字形用语义色直接画在淡底上。
+
+   对比度（本库令牌实测，浅 / 暗）
+     正文  --text-primary   压在四种淡底上   15.55–15.88 / 11.66–13.00
+     说明  --text-secondary 压在四种淡底上    6.57–6.70  /  7.07–7.88
+     字形  语义色压在自己的淡底上  4.82–6.01 / 5.25–5.92（最低 4.82 · danger 浅色）
+   ⇒ 全部 ≥ 4.5，不需要为 alert 单独调色。
+
+   RTL
+   ---
+   字形与文字是 flex 的先后顺序，间距用 `padding-inline` / `gap` ——
+   阿拉伯语 / 希伯来语下字形自动换到右侧，不需要第二套规则。
+
+   不做什么（以及为什么）
+   ---------------------
+   ❌ **不做关闭按钮。** 能被关掉的提示是 toast / dialog 的职责；alert 的承诺是
+      「留在页面上」。要「这次不再提醒」是业务状态，由使用者决定存在哪。
+   ❌ **不自带 ARIA live。** 页面加载时就在的 alert 不该被念出来（会打断读者）；
+      动态插入的才需要 role="alert"（紧急）/ role="status"（一般）——由使用者按场景加。
+   ❌ **不做 sticky / fixed。** 浮在屏幕上的是 toast。
+   ========================================================================= */
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--info-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--info-bg);        /* 同色底 ⇒ 边框不产生额外对比 */
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  /* 🔴 不可点、不可聚焦 ⇒ 不写 cursor / transition / :hover */
+}
+
+/* 字形：用语义色直接画在淡底上（不衬实心色块，原因见文件头） */
+.alert__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 20px;
+  block-size: 20px;
+  border: 2px solid currentColor;
+  border-radius: var(--r-full);
+  color: var(--info);
+  font-size: var(--fs-xs);
+  line-height: 1;
+  font-weight: 700;
+  user-select: none;
+}
+
+.alert__body {
+  flex: 1 1 auto;
+  min-inline-size: 0;                       /* 长词不把条撑出容器 */
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.alert__title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.alert__desc {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 操作区：最多一两个 button / 链接。放在说明下面，不抢标题 */
+.alert__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-1);
+}
+
+/* ---------------------------------------------------------------- 语义 */
+
+.alert--info    { background: var(--info-bg);    border-color: var(--info-bg); }
+.alert--success { background: var(--success-bg); border-color: var(--success-bg); }
+.alert--warning { background: var(--warning-bg); border-color: var(--warning-bg); }
+.alert--danger  { background: var(--danger-bg);  border-color: var(--danger-bg); }
+
+.alert--info    .alert__icon { color: var(--info); }
+.alert--success .alert__icon { color: var(--success); }
+.alert--warning .alert__icon { color: var(--warning); }
+.alert--danger  .alert__icon { color: var(--danger); }
+
+/* ---------------------------------------------------------------- 强制高对比
+   底色会被系统覆盖：边框与字形改用 CanvasText，靠边框 + 字形保住「这是一条提示」。
+   ⚠️ 本机无法验证（需要系统级开关），由 forced-colors 门禁在真浏览器里开 forced-colors 实拍。 */
+@media (forced-colors: active) {
+  .alert { border-color: CanvasText; }
+  .alert__icon { color: CanvasText; }
+}
+
+/* ---------------------------------------------------------------- 打印
+   切开后下半条没有标题 ⇒ 与 card 同判断（见 ai/components.meta.json 的 printPolicy） */
+@media print {
+  .alert { break-inside: avoid; }
+}

@@ -1081,6 +1081,7 @@ run "button"       node 05-audit/button-check.js
 run "input"       node 05-audit/input-check.js
 run "card"       node 05-audit/card-check.js
 run "badge"       node 05-audit/badge-check.js
+run "alert"       node 05-audit/alert-check.js
 run "list"       node 05-audit/list-check.js
 run "content"       node 05-audit/content-check.js
 run "states-check" node 05-audit/states-check.js   # 同上：与循环里的 states.py 区分

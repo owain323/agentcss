@@ -6,15 +6,15 @@
     "byMaturity": {
       "alpha": 0,
       "beta": 0,
-      "stable": 41
+      "stable": 42
     },
     "byTier": {
       "asset": 5,
       "pattern": 14,
-      "primitive": 17,
+      "primitive": 18,
       "recipe": 5
     },
-    "total": 41,
+    "total": 42,
     "withBehaviorLayer": 22
   },
   "dependencies": {

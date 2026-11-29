@@ -10,7 +10,7 @@ No build step, no framework, no third-party runtime dependency. Class names are 
 ## 1 · Query instead of guessing
 
 ```bash
-npx agentcss ai components --json                     # 41 components, joined with pitfalls
+npx agentcss ai components --json                     # 42 components, joined with pitfalls
 npx agentcss ai components --json --maturity=stable
 npx agentcss ai pitfalls --json --component=table
 npx agentcss ai tokens --json --set=dark
@@ -38,7 +38,7 @@ heading levels and the per-layout obligations in `ai/recipes.json`. `shot` drive
 installed Chrome over a debugging pipe: the viewport is exactly the width you asked for,
 and it reports horizontal overflow plus JS errors.
 
-## 2 · Components (41)
+## 2 · Components (42)
 
 `class` is the root class you put on the element; `js` is the behaviour script (`—` = CSS only).
 
@@ -63,6 +63,7 @@ and it reports horizontal overflow plus JS errors.
 | `tabs` | `tabs` | pattern | stable | 6.1 KB | `tabs.js` | 选项卡切换 | — |
 | `tooltip` | `tooltip` | pattern | stable | 4.2 KB | `tooltip.js` | 悬停/聚焦提示 | `popover-measure-after-render` `fixed-element-inventory` |
 | `tree` | `tree` | pattern | stable | 4.2 KB | `tree.js` | 可展开树形结构 | — |
+| `alert` | `alert` | primitive | stable | 5.9 KB | — | 页内提示条：读者不看会做错事、要留在页面上的信息（不自动消失、不可关闭）；淡底… | — |
 | `badge` | `badge` | primitive | stable | 6.1 KB | — | 状态标签：计数、分类、结果标记 | — |
 | `button` | `btn` | primitive | stable | 15.7 KB | — | 动作触发：主/次/危险/纯文字四档 | — |
 | `card` | `card` | primitive | stable | 10.4 KB | — | 内容容器：媒体+正文+操作区三段 | — |
