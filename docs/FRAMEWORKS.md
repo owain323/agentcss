@@ -1,0 +1,97 @@
+# 在 React / Vue 等框架里用
+
+> 本库**有意不提供框架组件**（README「明确不承诺的」）：契约是 **DOM 结构 + 类名 + data 属性 + 全局对象**，
+> 框架只是「谁来创建这棵 DOM」的另一种方式。下面是把这份契约接进框架时**不会踩坑**的最小做法。
+>
+> ⚠️ **证据等级**：第 1、3 节里的事实由 `05-audit/lifecycle-gate.js` 对着源码断言；
+> 第 2 节的代码片段**没有在真实 React / Vue 项目里跑过**——它们是按 `API.md` 的接入形态写的，
+> 用之前请在你的项目里点一遍。
+
+---
+
+## 1 · 先知道：自动初始化只管「首屏就在 DOM 里」的元素
+
+`Tabs` / `Accordion` / `Pagination` / `Nav` / `Upload` / `FormValidation` / `ShellNav` 等会在
+`DOMContentLoaded` 时**扫一遍当时已有的** `[data-…]` 元素（完整清单与触发条件见 `API.md`「自动初始化」）。
+
+框架里这意味着：
+
+| 场景 | 结果 |
+|---|---|
+| 服务端渲染 / 首屏同步渲染好的元素 | 脚本加载时若 DOM 已在，被扫到 ✅ |
+| **之后**才渲染出来的元素（路由切换、条件渲染、弹窗里的内容） | **不会被扫到** —— 渲染得完全正常，点了没有反应，也不报错 |
+| 同一个元素被扫到又被你手动实例化 | 安全：`init()` 与构造函数都是**幂等**的（`API.md`「重复初始化是安全的」） |
+
+⇒ **在框架里一律手动实例化，不要依赖自动扫描。** 幂等保证了两者撞上也不会双注册。
+
+---
+
+## 2 · 挂载与卸载：一个 hook 通吃
+
+形态以 `API.md`「四种接入形态」为准（create / attach / construct / direct）。统一做法：
+**在 effect 里挂载，在 cleanup 里卸载**。
+
+```tsx
+// create 形态（Select / Combobox / DateRange / Tree / Dropdown / Pagination）
+function useLib<T>(make: (el: HTMLElement) => T, dispose?: (inst: T, el: HTMLElement) => void) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const el = ref.current!;
+    const inst = make(el);
+    return () => dispose?.(inst, el);
+  }, []);
+  return ref;
+}
+
+// 例：Select（create 形态，实例有 destroy()）
+const ref = useLib(
+  (el) => (window as any).Select.create(el, { label: '城市' }),
+  (inst) => inst.destroy()
+);
+return <div ref={ref}>{/* 按 select 的 demo.html 写好 DOM */}</div>;
+
+// 例：Tabs（construct 形态；没有公开的 destroy，见下表——监听都在自己的元素上，随元素回收）
+const ref = useLib((el) => new (window as any).Tabs(el));
+
+// 例：Tooltip（attach 形态；摘除走 Tooltip.detach，不是实例方法）
+const ref = useLib(
+  (el) => (window as any).Tooltip.attach(el),
+  (_inst, el) => (window as any).Tooltip.detach(el)
+);
+```
+
+Vue 同理：`onMounted` 里挂、`onBeforeUnmount` 里卸。
+
+**卸载该调哪个，看这张短表**（比逐个翻源码快）：
+
+| 全局 | 卸载 |
+|---|---|
+| `Select` `Combobox` `Dropdown` `Tree` `Popover` `Pagination` `Nav` `Upload` `ShellNav` `FormValidation` | 实例的 `destroy()`（有 `document` 级监听，不摘会越挂越多） |
+| `Tooltip` | `Tooltip.detach(el)`（静态方法，不是实例方法） |
+| `Tabs` `Accordion` `DateRange` | **没有公开的 `destroy`，也不需要**：监听都挂在自己的元素上（`document` 上只有一条 `DOMContentLoaded` 自动初始化），元素随框架卸载就一起回收（别在框架外另存它的引用） |
+| `Overlay` `Drawer` | 直接调用形态，返回 `{ el, close }`：用 `close()` 关掉即清理，没有 `destroy` |
+
+---
+
+## 3 · 三条框架里特别容易错的
+
+1. **不要让框架和库同时管同一棵子树的属性。** 库会改 `aria-*`、`hidden`、`tabindex`；
+   虚拟 DOM 重渲染时若把这些属性当「它认为的值」写回，两边会打架。
+   ⇒ 把库管的节点放进一个**稳定不重渲染**的容器（`React.memo` / Vue 的 `v-once` / 独立子组件），
+   只让框架管容器的挂载与卸载。
+2. **别在 `key` 变化时复用同一个 DOM 节点却不重建实例。** `key` 变了就是新元素，
+   新元素需要新实例；旧实例必须在 cleanup 里卸掉。
+3. **SSR：直接 `import` 是安全的，但不会自动初始化。** 在服务端没有 DOM 可扫，
+   到客户端 `useEffect` 里再挂载（本文第 2 节就是这么做的）。
+
+---
+
+## 4 · 想要打包进 bundle，而不是 `<script>` 标签
+
+```js
+import 'agentcss/esm/select';     // 逐个按需引入，体积最小
+import { Select } from 'agentcss/esm';   // 聚合入口：整包收下，不会摇树（见 API.md）
+```
+
+不走 npm、直接拷文件进项目时，用 `npx agentcss ai add <组件…> --to <目录>`：
+它生成的 `index.js` 就是一串 `import "./…js"` 副作用引入，打包器直接吃。

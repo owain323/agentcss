@@ -1,6 +1,6 @@
 {
   "cli": {
-    "subcommands": 16
+    "subcommands": 18
   },
   "components": {
     "byMaturity": {

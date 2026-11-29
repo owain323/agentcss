@@ -114,6 +114,8 @@ def build():
     A('npx agentcss ai check <doc.json> --profile=strict --json   # the plan')
     A('npx agentcss ai check <page.html> --json                   # the artifact')
     A('npx agentcss ai scaffold report/finance --out report.html  # skeleton only')
+    A('npx agentcss ai add nav form-validation --to vendor/agentcss   # copy components (+ paired JS, deps, tokens)')
+    A('npx agentcss ai upgrade vendor/agentcss                        # stale / edited / missing? (exit 1 = not in sync)')
     A('npx agentcss ai shot <page.html> --out shot-{width}.png --width=390,1440 --full')
     A('npx agentcss ai pdf <page.html> --out page.pdf --wait-ms=800   # zero deps: your Chrome')
     A('                    [--ready-selector="#report-ready"]        # wait for async content')

@@ -286,6 +286,90 @@ const EXPECTED = [
     '⑧ CLI：.json 仍走文档模型校验（没有被 HTML 分派抢走）',
     jsonRun.stdout + jsonRun.stderr);
 
+  /* ------------------------------------------- ⑩ 采用链路（agent 的第一次闭环） */
+  /* 🔴 实测的事故：`ai scaffold` 写死 `node_modules/agentcss` 前缀，页面不在
+     装了包的项目根目录时，壳自己提示的下一步 `ai check` 立刻红（sheet-unreadable）。
+     ⇒ 默认前缀必须由「页面落在哪」决定，且「scaffold → check」必须一次走通。 */
+  const adopt = fs.mkdtempSync(path.join(TMP, 'adopt-'));
+  const freshOut = path.join(adopt, 'deep', 'dir', 'fresh.html');
+  const sc = run(['scaffold', 'report/finance', '--out', freshOut, '--json']);
+  let scJson = {};
+  try { scJson = JSON.parse(sc.stdout); } catch (e) { /* 下面的断言会报 */ }
+  expect(sc.status === 0 && scJson.cssPrefixSource === 'cli-package',
+    '⑩ 没装包的目录里 scaffold ⇒ 前缀指向正在运行的库，并如实标注来源',
+    sc.stdout + sc.stderr);
+  const sc2 = run(['check', freshOut, '--recipe=report/finance']);
+  expect(sc2.status === 0, '⑩ scaffold 的产物在任意位置都能立刻通过 check（不要求先配前缀）',
+    sc2.stdout + sc2.stderr);
+
+  /* 装了包时：用到它的**相对路径**（子目录里也要对）——纯函数，造一个最小假包即可 */
+  const fakePkg = path.join(adopt, 'proj', 'node_modules', 'agentcss');
+  fs.mkdirSync(fakePkg, { recursive: true });
+  fs.writeFileSync(path.join(fakePkg, 'package.json'), '{"name":"agentcss"}');
+  fs.mkdirSync(path.join(adopt, 'proj', 'pages', 'sub'), { recursive: true });
+  const d0 = scaffold.defaultCssPrefix(path.join(adopt, 'proj'));
+  const d1 = scaffold.defaultCssPrefix(path.join(adopt, 'proj', 'pages', 'sub'));
+  expect(d0.prefix === 'node_modules/agentcss' && d0.source === 'node_modules',
+    '⑩ 页面在装了包的项目根 ⇒ node_modules/agentcss（旧默认值，行为不变）', JSON.stringify(d0));
+  expect(d1.prefix === '../../node_modules/agentcss' && d1.source === 'node_modules',
+    '⑩ 页面在子目录 ⇒ 相对路径随之改变（写死前缀在这里必红）', JSON.stringify(d1));
+
+  /* check 的回退：手写页引 node_modules/agentcss/… 但页面目录下读不到 */
+  const hand = tmp('hand-nm.html',
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<link rel="stylesheet" href="node_modules/agentcss/01-tokens/tokens.css">'
+    + '<link rel="stylesheet" href="node_modules/agentcss/02-primitives/badge/badge.css">'
+    + '</head><body><span class="badge">x</span></body></html>');
+  const hr = check.checkPage(hand, {});
+  expect(hr.ok && !hr.findings.some((f) => f.rule === 'sheet-unreadable')
+      && hr.notes.some((n) => n.kind === 'info'),
+    '⑩ 手写页引 node_modules/agentcss/… 读不到 ⇒ 回退按本库判，并留一条 info 说明',
+    JSON.stringify({ ok: hr.ok, rules: rulesOf(hr), notes: hr.notes }));
+  /* 反向控制：回退**只**认指向本包的写法，别的坏路径照旧红 */
+  const other = tmp('hand-other.html', fs.readFileSync(hand, 'utf8').replace(/node_modules\/agentcss\//g, 'node_modules/other-pkg/'));
+  expect(rulesOf(check.checkPage(other, {})).indexOf('sheet-unreadable') >= 0,
+    '⑩′ 反向控制：指向别的包的坏路径不被回退放过（仍报 sheet-unreadable）');
+
+  /* ------------------------------------------- ⑪ 拼写 vs 「库不覆盖」 */
+  /* 实测：`.link`→`.list`（差 1）、`.stack`→`.spark`（差 2）被判成 error 级拼写错误，
+     把修复引向错的一边。短名不判拼写；长名仍判（`.tabs__panle` 是真手滑）。 */
+  const L = require(path.join(AI, 'check-html.js'));
+  const wrap = (cls) => tmp('cls-' + cls.replace(/[^\w-]/g, '_') + '.html',
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<link rel="stylesheet" href="' + pathToFileURL(path.join(ROOT, '03-patterns/tabs/tabs.css')).href + '">'
+    + '</head><body><div class="' + cls + '">x</div></body></html>');
+  const short = check.checkPage(wrap('tabz'), {});     /* tabs 的 4 字符近邻 */
+  expect(rulesOf(short).join() === 'class-unknown' && short.ok === true
+      && /\.tabs/.test(short.findings[0].msg),
+    '⑪ 4 字符的近邻不判拼写错误：warn 级 class-unknown，并带「名字相近的有 .tabs」软提示',
+    JSON.stringify(short.findings));
+  const longTypo = check.checkPage(wrap('tabs__panle'), {});
+  expect(rulesOf(longTypo).join() === 'class-typo' && longTypo.ok === false,
+    '⑪′ 反向控制：长名的真手滑（tabs__panle）仍是 error 级 class-typo');
+
+  const libMap = L.libraryClassMap().map;
+  const uncoveredBad = [];
+  L.UNCOVERED.forEach((u) => {
+    if (!u.instead || String(u.instead).length < 8) uncoveredBad.push(u.names[0] + '：没写替代做法');
+    u.names.forEach((n) => {
+      if (libMap[n]) uncoveredBad.push(n + '：库里已经有了（定义在 ' + libMap[n][0] + '）⇒ 从 UNCOVERED 里删掉');
+      Object.keys(libMap).forEach((c) => {
+        if (c.indexOf(n + '__') === 0 || c.indexOf(n + '--') === 0) {
+          uncoveredBad.push(n + '：库里有 .' + c + ' ⇒ 概念已覆盖，从 UNCOVERED 里删掉');
+        }
+      });
+    });
+  });
+  expect(uncoveredBad.length === 0, '⑪ UNCOVERED 里的概念库里确实没有，且都写了替代做法',
+    Array.from(new Set(uncoveredBad)).join('\n'));
+  const unc = check.checkPage(wrap('avatar avatar--lg'), {});
+  expect(rulesOf(unc).join() === 'class-uncovered' && unc.ok === true
+      && /替代做法/.test(unc.findings[0].msg),
+    '⑪ 写 .avatar ⇒ class-uncovered（不是 typo），说明库不覆盖并给替代做法，且不判红',
+    JSON.stringify(unc.findings));
+
   /* ---------------------------------------------------------------- ⑨ 截图 */
   const usage = path.join(AI, 'cli.js');
   expect(run(['shot', finFile]).status === 2, '⑨ shot：缺 --out ⇒ 退出码 2');

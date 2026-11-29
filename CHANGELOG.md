@@ -18,6 +18,37 @@
 
 ## [Unreleased]
 
+### Added — 取用通道：`ai add` / `ai upgrade`
+
+- **`ai add <组件…> --to <目录>`**：不走 npm 的使用者此前只能手写文件清单，实测一个消费方的
+  34 个文件拷贝与当前库 0/34 一致，另有两个带 JS 的组件只拷了 CSS（「看起来能用其实不能用」）。
+  现在一条命令拷出：组件 CSS + 配对 JS（含 `jsAlso`）+ CSS 头声明的依赖（如 nav → button）+
+  基础令牌；逐字节拷贝、保持库内相对路径；写 `agentcss.lock.json`（库版本 + 每个文件 sha256）；
+  同时生成 `index.css` / `index.js`（令牌 → 原子 → 模式的顺序）。再次 `add` 是追加不是替换。
+- **`ai upgrade <目录>`**：对照锁报告 一致 / 过期 / 被改过 / 缺失 / 新增必需 / 库里已移除，
+  任何不一致退出码 1；`--apply` 才写入。**被手改的文件默认不覆盖**（`--force` 才覆盖）。
+- 新门禁 `vendor`：闭包对全部 41 个组件 ⊇ 契约里的 css / js / jsAlso；「只拷 CSS」的解析器被同一判据抓到。
+
+### Added — 框架接入文档与卸载表
+
+- 新增 `docs/FRAMEWORKS.md`：自动初始化只扫首屏 DOM，框架里一律手动实例化；
+  「卸载该调哪个」一张表。起草时仅靠 grep 就写错过两处（`Tabs` 的 `destroy` 是内联的 roving 核、
+  `Overlay` / `Drawer` 返回 `{ el, close }`），所以新门禁 `lifecycle` 逐行对源码断言。
+  **示例代码片段没有在真实 React / Vue 项目里跑过**，文档里如实标注。
+
+### Fixed — agent 的第一次闭环不再在自己给的壳上失败
+
+- **`ai scaffold` 的默认样式表前缀由页面落点推算**（逐级向上找 `node_modules/agentcss`，
+  子目录里用相对路径；找不到则指向正在运行的这份库并如实标注来源）。此前写死
+  `node_modules/agentcss`，页面不在装了包的目录时，壳提示的下一步 `ai check` 立刻
+  `sheet-unreadable`、`ai shot` 渲染出无样式页面。
+- **`ai check <page.html>`：手写页引 `node_modules/agentcss/…` 读不到时回退按本库判类名**，
+  并留一条 `info` 说明（只回退这一种明确指向本包的写法）。
+- **拼写判据按长度收紧，并新增「库不覆盖」提示。** 实测 `.link`→`.list`、`.stack`→`.spark`
+  被当 error 级拼写错误，把 agent 的修复引向错的一边。现在 ≤4 字符不判拼写、5–7 字符差 1、
+  ≥8 字符差 2；库明确不覆盖的概念（头像、步骤条、分段控件……）报 `class-uncovered`
+  并给替代做法，由门禁断言「表里的概念库里确实没有」。
+
 ## [0.28.1] - 2026-11-23
 
 ### Changed — 分发面不再描述「维护者内部事务」

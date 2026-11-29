@@ -404,7 +404,7 @@ import 'agentcss/dist/02-primitives/button/button.css';
 | `ai/` | **机器可读契约**：`components.json` / `tokens.json` / schema / 校验器 / 命令行 |
 | `adapters/` | 场景适配层（如演示文稿），**不进核心** |
 | `benchmark/` | 兼容性基准（10 类编辑意图，当前无模型实测记录） |
-| `docs/` | `INVARIANT.md`（不变式）· `CONVENTIONS.md`（全局约定）· `ACCESSIBILITY.md`（无障碍）· `DEPRECATIONS.md`（弃用与移除）· `AI-CONTRACT.md`（与 AI 协作的契约）· `LAYER-BASELINE.md`（引擎能力基线） |
+| `docs/` | `INVARIANT.md`（不变式）· `CONVENTIONS.md`（全局约定）· `ACCESSIBILITY.md`（无障碍）· `DEPRECATIONS.md`（弃用与移除）· `AI-CONTRACT.md`（与 AI 协作的契约）· `LAYER-BASELINE.md`（引擎能力基线）· `FRAMEWORKS.md`（在 React / Vue 里挂载与卸载） |
 | `types/` | TypeScript 类型定义（描述 `window` 上的全局对象） |
 
 ## 示例与验证状态
@@ -484,7 +484,7 @@ bash 05-audit/check-all.sh       # 全量门禁；条数以本轮输出为准，
 - **不承诺「移动 WebView 支持」**：只在 7 个具体入口上人工跑过能力探针，
   没有自动化守着，也没做过真机整页验收（见下一节）。Android 系统 WebView **没有任何数据**。
 - 不做虚拟滚动：大表格的行数上限交给调用方判断。
-- 不提供 React / Vue 组件，只提供 CSS 类与可选的行为脚本。
+- 不提供 React / Vue 组件，只提供 CSS 类与可选的行为脚本（框架里怎么挂载、怎么卸载见 `docs/FRAMEWORKS.md`）。
 - `scientific-plot` 不做插值、回归或任何统计计算，也不宣称显著性。
 - 示例页里的数据**全部是演示数据**，不是真实实验结果或业务数据。
 

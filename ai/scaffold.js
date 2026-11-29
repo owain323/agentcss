@@ -24,8 +24,45 @@
 
 var fs = require('fs');
 var path = require('path');
+var url = require('url');
 
 var AI = __dirname;
+var ROOT = path.join(AI, '..');
+
+/**
+ * 页面默认该怎么引样式表 —— 由「页面落在哪」决定，不写死 `node_modules/agentcss`。
+ *
+ * 🔴 为什么：写死的前缀只在「页面在装了 agentcss 的 npm 项目根目录」时成立。
+ *    其它任何位置（子目录、没装包的目录、npx 临时跑），壳写出来的第一条
+ *    `ai check` 就红（sheet-unreadable），`ai shot` 则渲染出一张没有样式的页面——
+ *    agent 的第一次闭环就在自己给的壳上失败。
+ *
+ * 规则：从页面所在目录逐级向上找 `node_modules/agentcss/package.json`；
+ *   找到 ⇒ 用到它的相对路径（子目录里也对）；
+ *   找不到 ⇒ 指向正在运行的这份库（能立刻校验和截图），并如实标注来源，
+ *            让调用方知道发布前要把库装进项目、改用 --css-prefix 重新生成。
+ *
+ * @returns {{prefix:string, source:'node_modules'|'cli-package'}}
+ */
+function defaultCssPrefix(pageDir) {
+  function rel(from, to) {
+    var r = path.relative(from, to);
+    /* Windows 跨盘：relative 会返回绝对路径，写成 file: URL 才是合法 href */
+    if (path.isAbsolute(r)) return url.pathToFileURL(to).href;
+    return (r || '.').split(path.sep).join('/');
+  }
+  var from = path.resolve(pageDir);
+  var dir = from, prev;
+  do {
+    var cand = path.join(dir, 'node_modules', 'agentcss');
+    if (fs.existsSync(path.join(cand, 'package.json'))) {
+      return { prefix: rel(from, cand), source: 'node_modules' };
+    }
+    prev = dir;
+    dir = path.dirname(dir);
+  } while (dir !== prev);
+  return { prefix: rel(from, ROOT), source: 'cli-package' };
+}
 
 /** 壳里出现的 CSS 清单（相对库根）。只列真正用到的，不多引。 */
 var SHEETS = [
@@ -192,4 +229,7 @@ function list() {
   });
 }
 
-module.exports = { render: render, list: list, VARIANTS: VARIANTS, SHEETS: SHEETS };
+module.exports = {
+  render: render, list: list, VARIANTS: VARIANTS, SHEETS: SHEETS,
+  defaultCssPrefix: defaultCssPrefix
+};

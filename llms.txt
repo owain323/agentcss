@@ -24,6 +24,8 @@ npx agentcss ai validate ai/components.json --schema=components --json
 npx agentcss ai check page.json --profile=strict --json
 npx agentcss ai check page.html --json               # check the page you actually wrote
 npx agentcss ai scaffold report/finance --out report.html   # minimal shell (skeleton, no content)
+npx agentcss ai add nav form-validation --to vendor/agentcss # copy components into a project (no npm needed)
+npx agentcss ai upgrade vendor/agentcss                      # is my copy stale / edited / missing a file?
 npx agentcss ai shot page.html --out shot-{width}.png --width=390,1440 --full
                                                     # PNG at exact viewport widths
 npx agentcss ai pdf page.html --out page.pdf --max-pages=8 --ready-selector="#report-ready"
@@ -36,6 +38,12 @@ validates the *plan* (node kinds, component maturity, paper obligations), the HT
 validates the *artifact* — class names that the library does not define, stylesheets that
 were never linked, missing `img alt` / table name / `th scope`, skipped heading levels,
 and the per-layout obligations in `ai/recipes.json`. Both are static: no network, no browser.
+
+`add` copies byte-for-byte, keeps the library's relative paths, and always brings the paired JS
+(nav.js, form-validation.js, …) plus CSS dependencies declared in each component's header and
+the base tokens — never hand-write a file list. It writes `agentcss.lock.json` (version + sha256 per file);
+`upgrade <dir>` compares against it and exits 1 when the copy is outdated, edited, or missing a
+file; `--apply` writes, and a file you edited is never overwritten without `--force`.
 
 `shot` drives your installed Chrome over a debugging pipe (no port, no bundled browser) so
 the viewport is **exactly** the width you asked for, and reports horizontal overflow plus

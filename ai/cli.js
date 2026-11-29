@@ -397,9 +397,17 @@ function cmdCheckHtml(file) {
       process.stdout.write('     · ' + s.rule + ' —— ' + s.why + '\n');
     });
   }
-  if (r.notes.length) {
+  var infoNotes = r.notes.filter(function (n) { return n.kind === 'info'; });
+  var uncheckedNotes = r.notes.filter(function (n) { return n.kind !== 'info'; });
+  if (infoNotes.length) {
+    process.stdout.write('\n  ℹ️ 说明：\n');
+    infoNotes.forEach(function (n) {
+      process.stdout.write('     · ' + n.label + ' —— ' + n.why + '\n');
+    });
+  }
+  if (uncheckedNotes.length) {
     process.stdout.write('\n  ⚠️ 这一版还有判不了的部分（只提示，不判过）：\n');
-    r.notes.forEach(function (n) {
+    uncheckedNotes.forEach(function (n) {
       process.stdout.write('     · ' + n.label + ' —— ' + n.why + '\n');
     });
   }
@@ -1330,10 +1338,16 @@ function cmdScaffold(args) {
   var prefix = flag('css-prefix', null);
   if (prefix === true) die('--css-prefix 后面要跟路径（例：node_modules/agentcss）');
 
-  var r = scaffold.render(id, { cssPrefix: prefix === null ? undefined : prefix });
+  var abs = path.resolve(outFile);
+  var prefixSource = 'flag';
+  if (prefix === null) {
+    var dp = scaffold.defaultCssPrefix(path.dirname(abs));
+    prefix = dp.prefix;
+    prefixSource = dp.source;
+  }
+  var r = scaffold.render(id, { cssPrefix: prefix });
   if (!r.ok) die(r.message);
 
-  var abs = path.resolve(outFile);
   if (fs.existsSync(abs)) {
     /* 不覆盖：壳是用来改的，覆盖掉一份正在写的页面比报错更贵。
        真要覆盖就自己删 —— 这一步不该由工具代做。 */
@@ -1346,16 +1360,130 @@ function cmdScaffold(args) {
   if (isJson()) {
     out({
       ok: true, command: 'scaffold', recipe: r.id, out: abs,
-      bytes: Buffer.byteLength(r.html), requires: r.requires
+      bytes: Buffer.byteLength(r.html), requires: r.requires,
+      cssPrefix: prefix, cssPrefixSource: prefixSource
     });
     process.exit(0);
   }
   process.stdout.write('  OK  已写出 ' + abs + '（' + Buffer.byteLength(r.html) + ' 字节）\n');
+  if (prefixSource === 'cli-package') {
+    process.stdout.write('      ⚠️ 样式表指向正在运行的这份库（' + prefix + '）：现在能 check / shot，'
+      + '但项目里没有 node_modules/agentcss。\n'
+      + '         交付前把库装进项目（npm i agentcss）或拷进去，再用 --css-prefix=<前缀> 重新生成。\n');
+  }
   process.stdout.write('      版式 ' + r.id + ' · 必有件 ' + r.requires.length + ' 条'
     + (r.requires.length ? '：' + r.requires.join(' ') : '') + '\n');
   process.stdout.write('      下一步：agentcss ai check ' + outFile + ' --recipe=' + r.id + '\n');
   process.stdout.write('      再下一步：agentcss ai shot ' + outFile + ' --out shot-{width}.png --width=390,1440 --full\n');
   process.exit(0);
+}
+
+// ---------------------------------------------------------------- add / upgrade
+/* 位置参数：跳过开关，以及「空格写法的开关值」（`--to dir`）。
+   布尔开关（--dry-run 等）从不吞下一个参数 —— 否则 `add --dry-run nav` 会把 nav 当成它的值。 */
+var VALUE_FLAGS = { to: 1, 'with': 1 };
+function positionals(args) {
+  var out = [];
+  for (var i = 0; i < args.length; i++) {
+    var a = args[i];
+    if (a.charAt(0) === '-') {
+      var nm = a.replace(/^--?/, '');
+      if (nm.indexOf('=') < 0 && VALUE_FLAGS[nm] && args[i + 1] !== undefined
+          && args[i + 1].charAt(0) !== '-') i++;
+      continue;
+    }
+    out.push(a);
+  }
+  return out;
+}
+function boolFlag(name) {
+  return process.argv.indexOf('--' + name) >= 0 || process.argv.indexOf('--' + name + '=true') >= 0;
+}
+
+function printPlan(r) {
+  var mark = { 'new': '+', same: '=', update: '~', modified: '!' };
+  r.files.forEach(function (f) {
+    process.stdout.write('  ' + (mark[f.state] || '?') + ' ' + pad(f.state, 9) + f.path + '\n');
+  });
+}
+
+function cmdAdd(args) {
+  var vendor = require('./vendor.js');
+  var ids = positionals(args);
+  var to = flag('to', null);
+  if (!ids.length || !to || to === true) {
+    die('用法：ai add <组件…> --to <目录> [--with=focus-ring,theme-toggle] [--dry-run] [--force] [--no-index] [--json]'
+      + '\n  组件 id 见 `ai components`；`--with` 可选：' + Object.keys(vendor.EXTRAS).join(' / '));
+  }
+  var withFlag = flag('with', null);
+  if (withFlag === true) die('--with 后面要跟逗号分隔的名字（可选：' + Object.keys(vendor.EXTRAS).join(' / ') + '）');
+  var r = vendor.add(ids, {
+    to: to, 'with': withFlag ? String(withFlag).split(',').filter(Boolean) : [],
+    dryRun: boolFlag('dry-run'), force: boolFlag('force'), noIndex: boolFlag('no-index')
+  });
+  if (!r.ok && r.kind !== 'conflict') fail(r.kind || 'usage', r.message);
+
+  if (isJson()) {
+    out({ ok: r.ok, command: 'add', to: r.to, version: r.version, requested: r.requested,
+      components: r.components, pulledIn: r.pulledIn, 'with': r['with'], dryRun: r.dryRun,
+      files: r.files, written: r.written, conflicts: r.conflicts, wroteIndex: r.wroteIndex,
+      error: r.ok ? undefined : { kind: 'findings', message: r.message } });
+    process.exit(r.ok ? 0 : 1);
+  }
+  process.stdout.write('  === agentcss ' + r.version + (r.dryRun ? ' · 试运行（不写入）' : '') + ' → ' + r.to + ' ===\n');
+  process.stdout.write('  组件：' + r.components.join(', ')
+    + (r.pulledIn.length ? '（其中 ' + r.pulledIn.join(', ') + ' 是依赖带进来的）' : '') + '\n\n');
+  printPlan(r);
+  process.stdout.write('\n');
+  if (!r.ok) {
+    process.stderr.write('[FAIL] ' + r.message + '\n');
+    process.exit(1);
+  }
+  if (r.dryRun) {
+    process.stdout.write('  试运行：以上为将要做的事，没有写入任何文件。\n');
+    process.exit(0);
+  }
+  process.stdout.write('  OK  写入 ' + r.written.length + ' 个文件，其余已是最新'
+    + (r.wroteIndex ? '；已生成 index.css / index.js' : '') + '；锁文件 ' + vendor.LOCK_NAME + '\n');
+  process.stdout.write('      升级时：agentcss ai upgrade ' + to + '（只报告）· --apply（动手）\n');
+  process.exit(0);
+}
+
+function cmdUpgrade(args) {
+  var vendor = require('./vendor.js');
+  var pos = positionals(args);
+  if (pos.length !== 1) die('用法：ai upgrade <目录> [--apply] [--force] [--no-index] [--json]');
+  var r = vendor.upgrade(pos[0], { apply: boolFlag('apply'), force: boolFlag('force'), noIndex: boolFlag('no-index') });
+  if (!r.ok && r.kind !== 'stale' && r.kind !== 'conflict') fail(r.kind || 'usage', r.message);
+
+  if (isJson()) {
+    out({ ok: r.ok, command: 'upgrade', dir: r.dir, lockVersion: r.lockVersion, libVersion: r.libVersion,
+      components: r.components, summary: r.summary, files: r.files, applied: r.applied, skipped: r.skipped,
+      error: r.ok ? undefined : {
+        kind: 'findings',
+        message: r.message || '拷贝与当前库不一致：' + r.summary.outdated + ' 过期 / ' + r.summary.modified
+          + ' 被改过 / ' + r.summary.missing + ' 缺失 / ' + r.summary.newRequired + ' 新增必需'
+      } });
+    process.exit(r.ok ? 0 : 1);
+  }
+  process.stdout.write('  === 拷贝 ' + r.lockVersion + ' → 当前库 ' + r.libVersion + '（' + r.dir + '）===\n\n');
+  var label = { current: '一致', outdated: '过期', modified: '被改过', missing: '缺失',
+    'new-required': '新增必需', 'removed-upstream': '库里已移除' };
+  r.files.forEach(function (f) {
+    if (f.state === 'current') return;
+    process.stdout.write('  ' + pad(label[f.state] || f.state, 10) + f.path + '\n');
+  });
+  var s = r.summary;
+  process.stdout.write('\n  一致 ' + s.current + ' · 过期 ' + s.outdated + ' · 被改过 ' + s.modified
+    + ' · 缺失 ' + s.missing + ' · 新增必需 ' + s.newRequired + ' · 库里已移除 ' + s.removedUpstream + '\n');
+  if (r.applied.length) process.stdout.write('  已写入 ' + r.applied.length + ' 个文件\n');
+  if (r.skipped.length) process.stderr.write('[FAIL] ' + r.message + '\n');
+  if (r.ok) {
+    process.stdout.write('  OK  拷贝与当前库一致。\n');
+  } else if (!r.skipped.length) {
+    process.stdout.write('  FAIL  拷贝已过期。确认后：agentcss ai upgrade ' + pos[0] + ' --apply\n');
+  }
+  process.exit(r.ok ? 0 : 1);
 }
 
 // ---------------------------------------------------------------- shot
@@ -1552,6 +1680,8 @@ var FLAGS = {
   pdf: ['out', 'paper', 'margin', 'max-pages', 'wait-ms', 'ready-selector',
     'chrome', 'network-policy', 'allow-loopback-proxy'],
   scaffold: ['out', 'css-prefix'],
+  add: ['to', 'with', 'dry-run', 'force', 'no-index'],
+  upgrade: ['apply', 'force', 'no-index'],
   shot: ['out', 'width', 'height', 'full', 'scale', 'wait', 'chrome',
     'network-policy', 'allow-loopback-proxy']
 };
@@ -1583,6 +1713,8 @@ var CMDS = {
   'icon-check': cmdIconCheck,
   pdf: cmdPdf,
   scaffold: cmdScaffold,
+  add: cmdAdd,
+  upgrade: cmdUpgrade,
   shot: cmdShot
 };
 
@@ -1615,6 +1747,12 @@ function usage() {
       '                  --network-policy=strict：远程目标做 DNS pin + 私网/重定向拦截，默认 off。\n' +
       '  ai scaffold     <版式> --out <page.html> [--css-prefix=<前缀>] [--json]\n' +
       '                  生成最小壳（正确的骨架 + 必有件位置），不含内容。`list` 看有哪些版式。\n' +
+      '  ai add          <组件…> --to <目录> [--with=focus-ring,theme-toggle] [--dry-run] [--force]\n' +
+      '                  [--no-index] [--json]\n' +
+      '                  把组件原样拷进项目：CSS + 配对 JS + 声明的 CSS 依赖 + 基础令牌，写锁文件。\n' +
+      '                  不覆盖被改过的文件（要覆盖加 --force）。\n' +
+      '  ai upgrade      <目录> [--apply] [--force] [--no-index] [--json]\n' +
+      '                  对照锁文件报告拷贝是否过期 / 被改过 / 缺失（退出码 1 = 不一致）；--apply 才写入。\n' +
       '  ai shot         <页面.html|URL> --out <shot-{width}.png> [--width=390,1440] [--height=900]\n' +
       '                  [--full] [--scale=2] [--wait=800] [--chrome=<path>] [--json]\n' +
       '                  HTML → PNG（真实视口，不是"按窗口宽度裁一刀"）。会报横向溢出与 JS 报错。\n' +

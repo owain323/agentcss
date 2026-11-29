@@ -54,6 +54,24 @@ var ROOT = path.join(AI, '..');
 /* 库的资产层。类名白名单只从这里来 —— 与 `ai assets` 的扫描口径同一份事实。 */
 var ASSET_DIRS = ['01-tokens', '02-primitives', '03-patterns', '04-recipes', '09-assets'];
 
+/* 库**明确不覆盖**的概念：agent 写出这些类名时，真相是「库里没有这类组件」，
+   不是「拼错了」。没有这张表时，`.stack` 会被劝改成 `.spark`——劝错方向比不劝更糟。
+   ⚠️ 这是第二份「库有什么」的事实，所以 html-check-gate 逐条断言：
+      ① 表里的名字在库 CSS 里**真的没有定义**（库补上之后必须从表里删掉）；
+      ② 每条都写了替代做法。 */
+var UNCOVERED = [
+  { names: ['avatar'], what: '头像', instead: '圆形 <img alt> 或首字母 <span>，尺寸与底色用 var(--space-*) / var(--surface-2)；列表里的占位见 skeleton--avatar。' },
+  { names: ['stepper', 'steps', 'step'], what: '步骤条', instead: '用 <ol> + 页内样式；当前步写 aria-current="step"。多页向导的页内导航可参考 03-patterns/nav。' },
+  { names: ['segmented', 'segment'], what: '分段控件', instead: '互斥选项用 02-primitives/choice 的 radio；切换视图用 03-patterns/tabs。' },
+  { names: ['slider', 'range'], what: '滑块 / 区间输入', instead: '原生 <input type="range"> + 页内样式；数值需要精确时配 02-primitives/input。' },
+  { names: ['kbd'], what: '键帽', instead: '原生 <kbd>，页内用 var(--border) / var(--surface-2) 画一圈即可。' },
+  { names: ['code', 'codeblock', 'pre'], what: '代码块', instead: '原生 <pre><code>，页内定义等宽字体（var(--font-mono) 若存在）与横向滚动容器。' },
+  { names: ['toolbar'], what: '工具条', instead: '用 role="toolbar" 的 <div> + 页内 flex；键盘方向键见 01-tokens/behavior/roving.js。' },
+  { names: ['calendar', 'datepicker', 'date-picker'], what: '完整日历 / 日期选择器', instead: '本库只做起止日期（02-primitives/date-range）；完整日历请用专门的库。' },
+  { names: ['carousel', 'slideshow'], what: '轮播', instead: '本库不做；横向滚动内容用页内 overflow-x + scroll-snap。' },
+  { names: ['rating', 'stars'], what: '评分', instead: '用 02-primitives/choice 的 radio 组，视觉自定。' }
+];
+
 /* 空元素：没有结束标签，也不进栈。 */
 var VOID = {
   area: 1, base: 1, br: 1, col: 1, embed: 1, hr: 1, img: 1, input: 1,
@@ -127,9 +145,16 @@ var RULES = {
         + '报错会列出全部出现行号——见 ok 就停的调用方要把所有行都改完。'
   },
   'class-typo': {
-    level: 'error', title: '疑似拼写错误（与已定义类编辑距离 ≤ 2）',
+    level: 'error', title: '疑似拼写错误（与已定义类足够接近）',
     hint: '报错里给了最接近的已定义类与定义文件——九成是手滑。'
         + '同一拼写多处出现会合并成一条并列出全部行号。'
+        + '「足够接近」随长度收紧：5–7 字符差 1 才算，8 字符以上差 2 才算；'
+        + '更短的名字不判拼写（`.link` 与 `.list` 差 1 个字母却是两回事）。'
+  },
+  'class-uncovered': {
+    level: 'warn', title: '这个概念库不覆盖（不是拼写错）',
+    hint: '库里没有这类组件，别去找"最接近的类"。按报错里的「替代做法」写：'
+        + '通常是在页内 <style> 里用令牌（var(--…)）自己定义，类名自取。'
   },
   'empty-link': {
     level: 'warn', title: '<a> 没有 href',
@@ -544,7 +569,7 @@ function checkPage(file, opts) {
   /* ---------- ③ 类名：对样式表 ---------- */
   var linked = Object.create(null);
   var seen = Object.create(null);
-  var localSheets = 0, remoteSheets = 0, readSheets = 0, firstSheetLine = 0;
+  var localSheets = 0, remoteSheets = 0, readSheets = 0, firstSheetLine = 0, fellBack = 0;
   var sheetHrefs = [];
 
   for (var li = 0; li < nodes.length; li++) {
@@ -558,7 +583,23 @@ function checkPage(file, opts) {
     localSheets++;
     if (!firstSheetLine) firstSheetLine = ln.line;
     if (readSheets <= 3) sheetHrefs.push(String(ln.attrs.href));
-    if (collectClasses(r.file, seen, linked, 0)) readSheets++;
+    var readOk = collectClasses(r.file, seen, linked, 0);
+    /* `node_modules/agentcss/…` 读不到时，回退到正在运行的这份库：
+       页面在没装包的目录里（agent 临时目录、vendored 拷贝旁边）时，
+       类名**本来就该按这份库判**——否则整页的校验被一个前缀问题全部作废。
+       只回退这一种明确指向本包的写法；别的路径读不到照旧报 sheet-unreadable。 */
+    if (!readOk) {
+      var fm = /(?:^|[\\/])node_modules[\\/]agentcss[\\/](.+)$/.exec(String(ln.attrs.href).replace(/[?#].*$/, ''));
+      if (fm && collectClasses(path.join(ROOT, fm[1]), seen, linked, 0)) { readOk = true; fellBack++; }
+    }
+    if (readOk) readSheets++;
+  }
+  if (fellBack) {
+    notes.push({
+      kind: 'info', label: '样式表按 CLI 自带的库解析',
+      why: '页面里 ' + fellBack + ' 个 node_modules/agentcss/… 在页面目录下读不到，已按正在运行的这份库判类名。'
+        + '类名判定有效；但这页交付时需要真有这份库（npm i agentcss 或拷贝），否则浏览器里没有样式。'
+    });
   }
 
   /* 引了样式表却一个都读不到 —— 这**不是**"类名缺定义"，是路径整段错了。
@@ -608,13 +649,31 @@ function checkPage(file, opts) {
          ⇒ ① 全部行号聚合进一条 finding；② 编辑距离 ≤2 的疑似拼写
          升级为 error（进 verdict 判红）并给 did-you-mean。 */
       var lines = allLines[cname] || [firstUseLine[cname]];
+      /* 库明确不覆盖的概念：先于拼写判断（`.avatar--lg` 的根是 avatar） */
+      var root = cname.split('__')[0].split('--')[0];
+      var gap = null;
+      for (var ui = 0; ui < UNCOVERED.length && !gap; ui++) {
+        if (UNCOVERED[ui].names.indexOf(root) >= 0) gap = UNCOVERED[ui];
+      }
+      if (gap) {
+        add('class-uncovered', lines[0],
+          '.' + cname + '：库不覆盖「' + gap.what + '」（不是拼写错）。替代做法：' + gap.instead +
+          (lines.length > 1 ? '（共 ' + lines.length + ' 处：行 ' + lines.join(', ') + '）' : ''),
+          { lines: lines, concept: gap.what });
+        continue;
+      }
       var best = null, bestD = 3;
       for (var cand in lib.map) {
         var d = editDistance(cname, cand, 2);
         if (d < bestD) { bestD = d; best = cand; }
         else if (d === bestD && best && cand < best) { best = cand; }
       }
-      if (best && bestD <= 2) {
+      /* 拼写判据随长度收紧：≤4 字符不判；5–7 字符差 1；≥8 字符差 2。
+         实测反例：`.link`→`.list`（差 1）、`.stack`→`.spark`（差 2）都是**概念不存在**，
+         被当 error 级拼写错误，会把 agent 的修复引向错的一边。
+         没达标的仍给一条软提示（warn 级 class-unknown 里带上最接近的类）。 */
+      var typoMax = cname.length <= 4 ? 0 : (cname.length <= 7 ? 1 : 2);
+      if (best && bestD <= typoMax) {
         add('class-typo', lines[0],
           '.' + cname + ' 在库里没有定义——最接近的已定义类：`.' + best +
           '`（定义在 ' + lib.map[best][0] + '）' +
@@ -622,6 +681,7 @@ function checkPage(file, opts) {
           { file: lib.map[best][0], lines: lines, suggest: '.' + best });
       } else {
         add('class-unknown', lines[0], '.' + cname + ' 在库里没有定义' +
+          (best && bestD <= 2 ? '（名字相近的有 `.' + best + '`；若是手滑请改，若是另一个概念请忽略）' : '') +
           (lines.length > 1 ? '（共 ' + lines.length + ' 处：行 ' + lines.join(', ') + '）' : ''),
           { lines: lines });
       }
@@ -706,5 +766,6 @@ module.exports = {
   classesInCss: classesInCss,
   libraryClassMap: libraryClassMap,
   readRecipes: readRecipes,
+  UNCOVERED: UNCOVERED,
   RULES: RULES
 };

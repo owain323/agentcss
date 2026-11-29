@@ -19,6 +19,8 @@ npx agentcss ai validate <file> --schema=components --json
 npx agentcss ai check <doc.json> --profile=strict --json   # the plan
 npx agentcss ai check <page.html> --json                   # the artifact
 npx agentcss ai scaffold report/finance --out report.html  # skeleton only
+npx agentcss ai add nav form-validation --to vendor/agentcss   # copy components (+ paired JS, deps, tokens)
+npx agentcss ai upgrade vendor/agentcss                        # stale / edited / missing? (exit 1 = not in sync)
 npx agentcss ai shot <page.html> --out shot-{width}.png --width=390,1440 --full
 npx agentcss ai pdf <page.html> --out page.pdf --wait-ms=800   # zero deps: your Chrome
                     [--ready-selector="#report-ready"]        # wait for async content

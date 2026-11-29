@@ -346,7 +346,10 @@ try {
     /* ⚠️ 文件名带 pid：`scaffold` 拒绝覆盖已存在的文件（防手滑），
        固定文件名会让**第二次运行**起就红 —— 一道只在干净机器上绿的门禁，
        等于把"跑过一遍"变成失败原因。 */
-    ['scaffold', ['report/finance', '--out', path.join(T, 'fl-ai-scaffold-' + process.pid + '.html')]]
+    ['scaffold', ['report/finance', '--out', path.join(T, 'fl-ai-scaffold-' + process.pid + '.html')]],
+    /* add 先建目录与锁，upgrade 才有依据可查；同一个带 pid 的目录，顺序不能换 */
+    ['add', ['badge', '--to', path.join(T, 'fl-ai-add-' + process.pid)]],
+    ['upgrade', [path.join(T, 'fl-ai-add-' + process.pid)]]
   ];
   /* 🔴 覆盖断言：`CMDS` 里有、这里没有、也不在豁免表里 ⇒ 红。
      没有这一条，加第 15 个子命令时这条门禁会**静默少测一个**，

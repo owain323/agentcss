@@ -635,6 +635,13 @@ run "ai-layer"  node 05-audit/ai-layer-gate.js
 #   正例（本库 12 个示例页）0 误报 / 反例逐条命中（集合相等）/
 #   逐条关掉判据后对应命中必须消失（元反向）/ `ai shot` 的真实视口与两次逐字节一致。
 run "html-check" node 05-audit/html-check-gate.js
+# 取用通道：`ai add` / `ai upgrade` 自己有没有牙 ——
+#   闭包对**全部**组件 ⊇ 契约里的 css/js/jsAlso（JS 永不漏）/ 逐字节拷贝 + 锁 / 被手改的文件不静默覆盖 /
+#   过期·缺失·被改三种状态都能说出来（反向控制：「只拷 CSS」的解析器必须被同一判据抓到）。
+run "vendor"     node 05-audit/vendor-gate.js
+# 框架接入文档的「卸载表」必须与源码一致：写错一行 = 使用者卸载时调一个不存在的方法，或漏调必须调的。
+#   起草时仅凭 grep 就写错过两处（Tabs 的内联核 destroy、Overlay/Drawer 的句柄），所以逐行断言。
+run "lifecycle"  node 05-audit/lifecycle-gate.js
 # CI 工作流配置：**真 YAML 解析**（不是正则）—— timeout-minutes 必须是整数、
 #   run 引用的脚本必须存在、每个 job 必须装依赖
 run "workflow"   node 05-audit/workflow-gate.js

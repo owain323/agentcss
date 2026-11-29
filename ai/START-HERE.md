@@ -62,6 +62,8 @@
 | 组件真实长什么样 | 该组件目录下的 `demo.html` |
 | 英文一页速览 | `llms.txt` / `llms-full.txt`（发现层；本文件是中文详版） |
 | 页面怎么搭 | `04-recipes/` 下的示例；要写报告/长文就先 `node ai/cli.js scaffold list` |
+| 把组件拷进项目（不走 npm） | `node ai/cli.js add <组件…> --to <目录>`：CSS + 配对 JS + 声明的 CSS 依赖 + 基础令牌，逐字节拷贝并写 `agentcss.lock.json`。**别手写文件清单**——漏拷带 JS 的组件，是最常见的「看起来能用其实不能用」 |
+| 拷贝过期了没有 | `node ai/cli.js upgrade <目录>`（只报告：过期 / 被改过 / 缺失，退出码 1 = 不一致）；确认后加 `--apply`。被手改的文件默认不覆盖，要覆盖加 `--force` |
 | 写完了对不对 | `node ai/cli.js check <页面.html>`（类名/结构/版式必有件） |
 | 写完好不看 | `node ai/cli.js shot <页面.html> --out shot-{width}.png --width=390,1440 --full` |
 | 令牌怎么改 | README「主题定制」（覆盖 CSS 变量，不需重新编译） |
@@ -145,7 +147,7 @@ node ai/cli.js scaffold report/finance --out report.html
 
 有人问过要不要把 `ai/*.json` 包成一个 MCP server。结论是**不做**：
 
-1. 全部 16 个子命令**都是本机命令**（数字与 facts.json 现算一致——手写"十四个"在 icon-check 加入后漂移过一次）（读契约 / 校验文件 / 调本机浏览器）——
+1. 全部 18 个子命令**都是本机命令**（数字与 facts.json 现算一致——手写"十四个"在 icon-check 加入后漂移过一次）（读契约 / 校验文件 / 拷贝文件 / 调本机浏览器）——
    MCP 版本只是换一层传输，一个新能力都没有。
 2. 它会是**第二份真值**：命令怎么调、参数叫什么、返回什么形状，都得再写一遍。
    CLI 改了 server 没改，就多一处只有用户能发现的错（`--json` 那次已经踩过同类）。
