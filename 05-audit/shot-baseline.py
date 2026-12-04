@@ -981,12 +981,20 @@ def main():
             print('  [FAIL] 有页面没截到 ⇒ 基线**不完整**，拒绝写戳')
             return 1
         fp = css_fingerprint()
+        # 🔴 2026-12（WP0-R7）：戳里**不再写** `sets` 字段。
+        #    它原来记的是 `list(kinds)`，即"本次录制覆盖了哪几套"—— 但戳是
+        #    **按目录**存的：`--scheme light` 只重写 `_baseline-linux` 那一份，
+        #    于是同一批基线里三份戳对同一件事给出两种说法。实测（run
+        #    47301384668）：`_baseline-linux` 说 ["light"]，而同一刻未被改动的
+        #    `_baseline-linux-dark` / `-rtl` 仍说 ["light","rtl","dark"]。
+        #    而全仓没有任何地方读它（唯一读戳的 visual-stamp-gate.py 只看
+        #    fingerprint / head）。只写不读、还会自相矛盾 ⇒ 删掉。
+        #    某目录装的是哪一套，看目录名即可（-dark / -rtl / 无后缀=light）。
         for k in kinds:
             d = dirs_for(k, 'baseline')
             io.open(os.path.join(d, '_stamp.json'), 'w', encoding='utf-8',
                     newline='\n').write(json.dumps(
-                        {'fingerprint': fp, 'pages': ok[k], 'head': head_sha(),
-                         'sets': list(kinds)},
+                        {'fingerprint': fp, 'pages': ok[k], 'head': head_sha()},
                         ensure_ascii=False, indent=2))
             print('  已录基线（%s）：%d 个页面 → %s'
                   % (k, ok[k], os.path.relpath(d, ROOT)))

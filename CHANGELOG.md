@@ -37,6 +37,17 @@
 - **`ai add --to` 里的符号链接能把文件写到目录之外**：现在对每个目标父目录做
   realpath 包含性检查，命中即拒绝（退出码 2）。
 
+### Changed — 基线戳不再记 `sets`（只写不读，且会自相矛盾）
+
+- `10-review/shots/_baseline-*/_stamp.json` 去掉 `sets` 字段。它记的是
+  「本次录制覆盖了哪几套」，而戳是**按目录**存的：`--scheme light` 只重写
+  `_baseline-linux` 那一份，于是同一批基线里三份戳对同一件事给出两种说法
+  （实测 run 47301384668：light 那份说 `["light"]`，同刻未改动的 dark / rtl
+  仍说 `["light","rtl","dark"]`）。全仓没有任何地方读它 —— 唯一读戳的
+  `visual-stamp-gate.py` 只看 `fingerprint` / `head`。只写不读、还会自相矛盾
+  ⇒ 删掉。某目录装的是哪一套，看目录名即可（`-dark` / `-rtl` / 无后缀=light）。
+- `fingerprint` / `pages` / `head` 三个字段一字未动，像素与判据都不受影响。
+
 ### Security — CI 凭据不再落盘
 
 - `record-baseline` 的 checkout 加 `persist-credentials: false`，工作流级权限降到
