@@ -17,7 +17,7 @@
     "wide": {
       "what": "横向溢出风险",
       "metric": "maxOverflow",
-      "members": 16,
+      "members": 15,
       "pages": [
         "/02-primitives/choice/demo.html",
         "/02-primitives/switch/demo.html",
@@ -26,7 +26,6 @@
         "/02-primitives/popover/demo.html",
         "/02-primitives/upload/demo.html",
         "/03-patterns/accordion/demo.html",
-        "/03-patterns/pagination/demo.html",
         "/04-recipes/table/demo.html",
         "/04-recipes/analysis-report/demo.html",
         "/04-recipes/app-shell/demo.html",
@@ -40,11 +39,12 @@
     "tall": {
       "what": "分页必然发生",
       "metric": "docH",
-      "members": 41,
+      "members": 42,
       "pages": [
         "/02-primitives/button/demo.html",
         "/02-primitives/input/demo.html",
         "/02-primitives/card/demo.html",
+        "/02-primitives/alert/demo.html",
         "/02-primitives/badge/demo.html",
         "/02-primitives/delta/demo.html",
         "/02-primitives/choice/demo.html",
@@ -189,36 +189,36 @@
     "root-index": {
       "light": {
         "pages": 5,
-        "runs": 1546,
+        "runs": 1611,
         "worst": 21,
         "hist": {
-          "#000000": 1546
+          "#000000": 1611
         }
       },
       "dark": {
         "pages": 5,
-        "runs": 1546,
+        "runs": 1611,
         "worst": 21,
         "hist": {
-          "#000000": 1546
+          "#000000": 1611
         }
       }
     },
     "guide-index": {
       "light": {
         "pages": 6,
-        "runs": 2119,
+        "runs": 2192,
         "worst": 21,
         "hist": {
-          "#000000": 2119
+          "#000000": 2192
         }
       },
       "dark": {
         "pages": 6,
-        "runs": 2119,
+        "runs": 2192,
         "worst": 21,
         "hist": {
-          "#000000": 2119
+          "#000000": 2192
         }
       }
     },
