@@ -489,6 +489,29 @@ function selftest() {
     console.log('  ' + (ok ? 'OK ' : 'RED') + ' 覆盖判据：' + why.padEnd(14) +
                 ' ' + (errs.length ? '报 ' + errs.length + ' 条' : '0 条'));
   }
+
+  /* 稳定性键必须对 states 敏感（WP0-C5h）。
+   * 把 states 从键里拿掉，第一条立刻变红 —— 这三条就是这条判据的反向控制。
+   * ② 是良性对照：`checked=false` 与"没有这个状态"在可访问树上等价，
+   *    键也必须等价，否则同一页两次采样会被判成"不稳定"。 */
+  {
+    const kBase = [{ role: 'checkbox', name: '同意', depth: 0, states: {} }];
+    const kOn = [{ role: 'checkbox', name: '同意', depth: 0, states: { checked: true } }];
+    const kOff = [{ role: 'checkbox', name: '同意', depth: 0, states: { checked: false } }];
+    const cases = [
+      ['状态变化必须算"还没稳定"', transcriptKey(kBase) !== transcriptKey(kOn), true],
+      ['checked=false 不算真状态（与 line() 同谓词）',
+        transcriptKey(kBase) === transcriptKey(kOff), true],
+      ['同一份转录两次必须相同',
+        transcriptKey(kOn) === transcriptKey(JSON.parse(JSON.stringify(kOn))), true],
+    ];
+    for (const [why, got, want] of cases) {
+      const ok = got === want;
+      if (!ok) bad++;
+      console.log('  ' + (ok ? 'OK ' : 'RED') + ' 稳定性键：' + why);
+    }
+  }
+
   console.log('');
   console.log(bad ? '  ⇒ 🔴 判据自检 ' + bad + ' 条不成立' : '  ⇒ ✅ 判据自检全部成立');
   return bad ? 1 : 0;
@@ -509,13 +532,39 @@ function selftest() {
  * => 采样直到连续两次一致，最多 6 次。仍然不一致 => 返回 null（判失败，不录）。
  *   宁可红着说「这页 AX 树不稳定」，也不要录一份不稳定的基线。
  * ------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+ * 稳定性判据的键：把一份转录序列化成可逐字节比较的字符串
+ *
+ * 🔴 2026-12（WP0-C5h）：这里原来是一行内联的
+ *      t.map((n) => [n.nodeId, n.role, n.depth, n.name].join('|')).join('\n')
+ *    两个毛病：
+ *    ① `states` 不在里面 —— 勾选 / 展开 / 按下 这些状态变化被当成"已经稳定"。
+ *       后果：`--update` 恰好落在组件刚切状态的那一帧，就把**中间态**录成基线，
+ *       之后每次真跑都红，而人会以为是组件坏了。
+ *    ② `nodeId` **从来就不存在** —— transcript() 产出的节点只有
+ *       {role, name, states, depth}，所以这一位恒为 undefined，
+ *       等于每一行都以 '|' 开头。看着在比 nodeId，其实没有。
+ *    ⇒ 去掉没有的东西，补上真的会变的东西。
+ *      状态取值按 STATE_KEYS 的顺序 + stateIsReal 过滤 ——
+ *      与 line() 用同一个谓词，否则 undefined / false 会制造假差异
+ *      （同一份页面两次采样就"不稳定"，判据反而更不可信）。
+ * ------------------------------------------------------------------------- */
+function transcriptKey(t) {
+  return t.map((n) => {
+    const st = STATE_KEYS
+      .filter((k) => stateIsReal(n.states && n.states[k]))
+      .map((k) => k + '=' + n.states[k])
+      .join(',');
+    return [n.role, n.depth, n.name, st].join('|');
+  }).join('\u000a');
+}
+
 async function stableTranscript(page) {
-  const key = (t) => t.map((n) => [n.nodeId, n.role, n.depth, n.name].join('|')).join('\u000a');
   let prev = null;
   for (let i = 0; i < 6; i++) {
     const t = await transcript(page);
-    if (prev !== null && key(t) === prev) return t;
-    prev = key(t);
+    if (prev !== null && transcriptKey(t) === prev) return t;
+    prev = transcriptKey(t);
     await new Promise((r) => setTimeout(r, 90 + i * 90));
   }
   return null;
