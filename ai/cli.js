@@ -1405,6 +1405,12 @@ function printPlan(r) {
   r.files.forEach(function (f) {
     process.stdout.write('  ' + (mark[f.state] || '?') + ' ' + pad(f.state, 9) + f.path + '\n');
   });
+  /* 生成物也列出来：它们是"会被覆盖"的一部分，不列等于让使用者
+     在冲突时看到一个没听说过的文件名。 */
+  (r.generated || []).forEach(function (g) {
+    process.stdout.write('  ' + (mark[g.state] || '?') + ' ' + pad(g.state, 9) + g.path
+      + '（生成物）\n');
+  });
 }
 
 function cmdAdd(args) {
@@ -1426,7 +1432,8 @@ function cmdAdd(args) {
   if (isJson()) {
     out({ ok: r.ok, command: 'add', to: r.to, version: r.version, requested: r.requested,
       components: r.components, pulledIn: r.pulledIn, 'with': r['with'], dryRun: r.dryRun,
-      files: r.files, written: r.written, conflicts: r.conflicts, wroteIndex: r.wroteIndex,
+      files: r.files, generated: r.generated, written: r.written, conflicts: r.conflicts,
+      wroteIndex: r.wroteIndex,
       error: r.ok ? undefined : { kind: 'findings', message: r.message } });
     process.exit(r.ok ? 0 : 1);
   }
@@ -1458,7 +1465,8 @@ function cmdUpgrade(args) {
 
   if (isJson()) {
     out({ ok: r.ok, command: 'upgrade', dir: r.dir, lockVersion: r.lockVersion, libVersion: r.libVersion,
-      components: r.components, summary: r.summary, files: r.files, applied: r.applied, skipped: r.skipped,
+      components: r.components, summary: r.summary, files: r.files, generated: r.generated,
+      applied: r.applied, skipped: r.skipped,
       error: r.ok ? undefined : {
         kind: 'findings',
         message: r.message || '拷贝与当前库不一致：' + r.summary.outdated + ' 过期 / ' + r.summary.modified
@@ -1473,15 +1481,29 @@ function cmdUpgrade(args) {
     if (f.state === 'current') return;
     process.stdout.write('  ' + pad(label[f.state] || f.state, 10) + f.path + '\n');
   });
+  (r.generated || []).forEach(function (g) {
+    if (g.state === 'same') return;
+    process.stdout.write('  ' + pad(label[g.state] || g.state, 10) + g.path + '（生成物）\n');
+  });
   var s = r.summary;
   process.stdout.write('\n  一致 ' + s.current + ' · 过期 ' + s.outdated + ' · 被改过 ' + s.modified
-    + ' · 缺失 ' + s.missing + ' · 新增必需 ' + s.newRequired + ' · 库里已移除 ' + s.removedUpstream + '\n');
+    + ' · 缺失 ' + s.missing + ' · 新增必需 ' + s.newRequired + ' · 库里已移除 ' + s.removedUpstream
+    + (s.generatedModified ? ' · 生成物被改过 ' + s.generatedModified : '') + '\n');
   if (r.applied.length) process.stdout.write('  已写入 ' + r.applied.length + ' 个文件\n');
   if (r.skipped.length) process.stderr.write('[FAIL] ' + r.message + '\n');
   if (r.ok) {
     process.stdout.write('  OK  拷贝与当前库一致。\n');
   } else if (!r.skipped.length) {
-    process.stdout.write('  FAIL  拷贝已过期。确认后：agentcss ai upgrade ' + pos[0] + ' --apply\n');
+    /* 🔴 "被改过"与"过期"是两种病，处方不同：
+       过期 ⇒ --apply 能修；被改过 ⇒ --apply **不会**动它，只有 --force 才会丢改动。
+       原来一律提示"已过期 + --apply"，等于让人跑一条不会生效的命令。 */
+    var nMod = s.modified + s.generatedModified;
+    if (nMod) {
+      process.stdout.write('  FAIL  ' + nMod + ' 个文件被改过，--apply 不会覆盖它们。'
+        + '确认要丢掉改动：agentcss ai upgrade ' + pos[0] + ' --apply --force\n');
+    } else {
+      process.stdout.write('  FAIL  拷贝已过期。确认后：agentcss ai upgrade ' + pos[0] + ' --apply\n');
+    }
   }
   process.exit(r.ok ? 0 : 1);
 }

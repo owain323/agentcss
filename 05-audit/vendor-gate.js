@@ -144,6 +144,50 @@ function fresh() { return path.join(TMP, 'd' + (++n)); }
   expect(forced.status === 0 && fs.readFileSync(navCss).equals(navOrig), '⑤ --force 才覆盖，且恢复成库的原样',
     forced.stdout + forced.stderr);
 
+  /* ⑤′ 生成物（index.css / index.js）也在保护范围内（WP0-R2）
+   *    这是产品承诺的一半：组件源文件不覆盖、自己生成的文件却静默覆盖，
+   *    使用者只会记住"它弄丢了我的改动"。 */
+  const idxCssPath = path.join(A, 'index.css');
+  const idxJsPath = path.join(A, 'index.js');
+  const gen0 = vendor.readLock(A).generated;
+  expect(gen0 && gen0['index.css'] === sha(idxCssPath) && gen0['index.js'] === sha(idxJsPath),
+    '⑤′ 锁里记录了生成物 index.css / index.js 的 sha256', JSON.stringify(gen0));
+
+  const cssOrig = fs.readFileSync(idxCssPath);
+  fs.appendFileSync(idxCssPath, '\n/* 使用者调过的 @import 顺序 */\n');
+  const gm1 = run(['upgrade', A, '--json']);
+  expect(gm1.status === 1 && jsonOf(gm1) && jsonOf(gm1).summary.generatedModified === 1,
+    '⑤′ 手改 index.css ⇒ upgrade 报 generatedModified=1、退出码 1', gm1.stdout + gm1.stderr);
+  const gm1a = run(['upgrade', A, '--apply', '--json']);
+  expect(gm1a.status === 1 && /@import 顺序/.test(fs.readFileSync(idxCssPath, 'utf8'))
+      && vendor.readLock(A).generated['index.css'] === gen0['index.css'],
+    '⑤′ 没有 --force ⇒ 拒绝覆盖 index.css，改动还在，锁里的指纹也没被改写成"已覆盖"',
+    gm1a.stdout + gm1a.stderr);
+  const gm1f = run(['add', 'nav', '--to', A, '--with=focus-ring,theme-toggle', '--force', '--json']);
+  expect(gm1f.status === 0 && fs.readFileSync(idxCssPath).equals(cssOrig),
+    '⑤′ --force 才覆盖 index.css，且恢复成工具生成的内容', gm1f.stdout + gm1f.stderr);
+
+  fs.appendFileSync(idxJsPath, '\n// 使用者加的导出\n');
+  const gm2 = run(['add', 'nav', '--to', A, '--with=focus-ring,theme-toggle', '--json']);
+  expect(gm2.status === 1 && jsonOf(gm2) && jsonOf(gm2).conflicts.indexOf('index.js') >= 0
+      && /使用者加的导出/.test(fs.readFileSync(idxJsPath, 'utf8')),
+    '⑤′ 手改 index.js ⇒ add 默认拒绝覆盖，conflicts 点名 index.js', gm2.stdout + gm2.stderr);
+  const gm2f = run(['add', 'nav', '--to', A, '--with=focus-ring,theme-toggle', '--force', '--json']);
+  expect(gm2f.status === 0 && !/使用者加的导出/.test(fs.readFileSync(idxJsPath, 'utf8')),
+    '⑤′ --force 才覆盖 index.js', gm2f.stdout + gm2f.stderr);
+
+  /* ⑤″ 旧锁（schema 1，没有 generated 段）不许把 0.28.2 的用户误伤 */
+  const lkOld = vendor.readLock(A);
+  delete lkOld.generated;
+  lkOld.schema = 1;
+  fs.writeFileSync(path.join(A, vendor.LOCK_NAME), JSON.stringify(lkOld, null, 2));
+  const oldAdd = run(['add', 'badge', '--to', A, '--json']);
+  expect(oldAdd.status === 0, '⑤″ 旧锁缺 generated 段 ⇒ 用锁里的文件清单重建后仍能追加（不误报冲突）',
+    oldAdd.stdout + oldAdd.stderr);
+  const lkNew = vendor.readLock(A);
+  expect(lkNew.schema === 2 && lkNew.generated && lkNew.generated['index.css'] === sha(path.join(A, 'index.css')),
+    '⑤″ 追加后锁升到 schema 2，并补上生成物指纹', JSON.stringify({ s: lkNew.schema, g: lkNew.generated }));
+
   /* 缺文件：把 nav.js 删掉（这正是「只拷了 CSS」那类事故的形状） */
   fs.rmSync(path.join(A, '03-patterns/nav/nav.js'));
   const u2 = run(['upgrade', A, '--json']);

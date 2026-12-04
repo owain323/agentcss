@@ -25,7 +25,10 @@
  *  ② 闭包来自契约（ai/components.json 的 css / js / jsAlso），不另抄一份清单。
  *     CSS 依赖读组件 CSS 文件头的「依赖：」行（人写的那一行就是真值，不再复制一份）。
  *  ③ 不覆盖被手改过的文件（锁里的哈希 ≠ 磁盘上的哈希）；要覆盖必须显式 --force。
- *  ④ 锁文件 `agentcss.lock.json` 记录库版本 + 每个文件的 sha256；没有它就没有 upgrade。
+ *     ③′ 这条对**生成物**（index.css / index.js）同样成立 —— 使用者常会去调
+ *         @import 顺序，那也是一次手改，不该被下一次 add 静默抹掉。
+ *  ④ 锁文件 `agentcss.lock.json` 记录库版本 + 每个文件的 sha256（含生成物）；
+ *     没有它就没有 upgrade。
  *  ⑤ 零依赖，ES5 风格（与 cli.js 一致）。
  */
 'use strict';
@@ -53,6 +56,13 @@ var EXTRAS = {
 
 /* 层叠顺序：令牌 → 原子 → 模式 → 版式 → 资产。同层按 id 排，保证生成物稳定。 */
 var TIER_ORDER = { primitive: 1, pattern: 2, recipe: 3, asset: 4 };
+
+/* 生成物：由本工具写出、**使用者也会手改**的那两个文件。
+   🔴 2026-12（WP0-R2）：它们原来不在锁里 —— 于是「不覆盖被手改过的文件」
+   这条承诺只覆盖组件源文件。实测路径：使用者 `ai add` 生成 index.css →
+   自己调整 @import 顺序 → 再 `ai add` 一个新组件 ⇒ 手改被**静默**覆盖。
+   与 ③ 同一条纪律，只是对象不同：凡是我们写出去的东西，再写之前都要先问。 */
+var GENERATED = ['index.css', 'index.js'];
 
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
@@ -192,6 +202,15 @@ function writeAtomic(abs, content) {
   fs.renameSync(tmp, abs);
 }
 
+/** 生成物的内容哈希（与锁里的写法一致：对 UTF-8 字节做 sha256）。 */
+function generatedHashes(idx) {
+  var out = {};
+  Object.keys(idx).forEach(function (n) {
+    out[n] = sha256(Buffer.from(idx[n], 'utf8'));
+  });
+  return out;
+}
+
 /**
  * 判断每个文件该怎么办。state ∈
  *   new        目标里没有
@@ -210,6 +229,40 @@ function classify(dir, files, lock) {
     var locked = lock && lock.files && lock.files[rel];
     if (locked && locked === dstHash) return { path: rel, state: 'update', hash: srcHash };
     return { path: rel, state: 'modified', hash: srcHash };
+  });
+}
+
+/**
+ * 生成物（index.css / index.js）该怎么办。语义与 classify 相同，但基准不同：
+ * 它们不在库里，是**算出来**的，所以「可以安全覆盖」的判据是
+ * `锁里记的哈希 == 磁盘上的哈希`。
+ *
+ * 🔴 旧锁（schema 1，没有 generated 段）怎么办
+ *   直接判 modified 会让 0.28.2 的用户在**什么都没改**的情况下撞冲突 ——
+ *   那也是一种假红。所以用「锁里那份文件清单重建一遍」来判断：
+ *     · 重建结果 == 磁盘 ⇒ 它确实是我们上次写的那份，允许更新；
+ *     · 重建不出来 / 对不上 ⇒ 保守判 modified，要求 --force。
+ *   对 `add` 写出的锁这是逐字节精确的（锁的键序就是当时的写入顺序）；
+ *   对 `upgrade --apply` 写出的锁，新增文件会排在末尾，重建可能对不上 ⇒
+ *   落到保守一侧。宁可多问一句，不可静默覆盖。
+ */
+function classifyGenerated(dir, idx, lock) {
+  var known = (lock && lock.generated) || null;
+  var rebuilt = null;
+  if (!known && lock && lock.files) {
+    try {
+      rebuilt = generatedHashes(indexFiles(Object.keys(lock.files)));
+    } catch (e) { rebuilt = null; }
+  }
+  return Object.keys(idx).map(function (name) {
+    var dst = path.join(dir, name);
+    var nextHash = sha256(Buffer.from(idx[name], 'utf8'));
+    if (!fs.existsSync(dst)) return { path: name, state: 'new', hash: nextHash };
+    var dstHash = sha256(fs.readFileSync(dst));
+    if (dstHash === nextHash) return { path: name, state: 'same', hash: nextHash };
+    if (known && known[name] === dstHash) return { path: name, state: 'update', hash: nextHash };
+    if (rebuilt && rebuilt[name] === dstHash) return { path: name, state: 'update', hash: nextHash };
+    return { path: name, state: 'modified', hash: nextHash };
   });
 }
 
@@ -237,18 +290,37 @@ function add(ids, opts) {
   if (lock) (lock.requested || []).forEach(function (c) { if (requested.indexOf(c) < 0) requested.push(c); });
 
   var plan = classify(dir, r.files, lock);
-  var conflicts = plan.filter(function (p) { return p.state === 'modified'; });
+  /* 🔴 2026-12（WP0-R2）：生成物也进**预检**，而且必须在写任何字节之前判完。
+     先写组件文件、最后才发现 index 不能覆盖，会留下"一半新一半旧 + 锁还是旧的"
+     这种没人能解释的状态。 */
+  var idx = opts.noIndex ? null : indexFiles(r.files);
+  var gplan = idx ? classifyGenerated(dir, idx, lock) : [];
+  var conflicts = plan.filter(function (p) { return p.state === 'modified'; })
+    .concat(gplan.filter(function (p) { return p.state === 'modified'; }));
   var blocked = conflicts.length > 0 && !opts.force;
   var res = {
     ok: !blocked, to: dir, version: libVersion(),
     requested: requested, components: r.components, pulledIn: r.pulledIn, 'with': r['with'],
-    files: plan, conflicts: conflicts.map(function (c) { return c.path; }),
+    files: plan, generated: gplan,
+    conflicts: conflicts.map(function (c) { return c.path; }),
     dryRun: !!opts.dryRun, written: [], wroteIndex: false
   };
   if (blocked) {
+    var fileNames = plan.filter(function (p) { return p.state === 'modified'; })
+      .map(function (p) { return p.path; });
+    var genNames = gplan.filter(function (p) { return p.state === 'modified'; })
+      .map(function (p) { return p.path; });
+    var parts = [];
+    if (fileNames.length) {
+      parts.push(fileNames.length + ' 个文件与锁里记录的内容不同（被改过，或目标里已有别的版本）：'
+        + fileNames.join(', '));
+    }
+    if (genNames.length) {
+      parts.push(genNames.length + ' 个生成物被改过：' + genNames.join(', ')
+        + '（它们由本工具生成，但你可能调过顺序 —— 一样不会静默覆盖）');
+    }
     res.kind = 'conflict';
-    res.message = conflicts.length + ' 个文件与锁里记录的内容不同（被改过，或目标里已有别的版本）：'
-      + res.conflicts.join(', ') + '。不覆盖。确认要丢掉改动请加 --force。';
+    res.message = parts.join('；') + '。不覆盖。确认要丢掉改动请加 --force。';
     return res;
   }
   if (opts.dryRun) return res;
@@ -258,18 +330,30 @@ function add(ids, opts) {
     writeAtomic(path.join(dir, p.path), fs.readFileSync(libFile(p.path)));
     res.written.push(p.path);
   });
-  var newLock = {
-    schema: 1, agentcss: libVersion(),
-    requested: requested, components: r.components, 'with': r['with'],
-    files: {}
-  };
-  r.files.forEach(function (rel) { newLock.files[rel] = sha256(fs.readFileSync(libFile(rel))); });
-  writeAtomic(path.join(dir, LOCK_NAME), JSON.stringify(newLock, null, 2) + '\n');
-  if (!opts.noIndex) {
-    var idx = indexFiles(r.files);
-    Object.keys(idx).forEach(function (n) { writeAtomic(path.join(dir, n), idx[n]); });
+  if (idx) {
+    gplan.forEach(function (g) {
+      if (g.state === 'same') return;
+      writeAtomic(path.join(dir, g.path), idx[g.path]);
+      res.written.push(g.path);
+    });
     res.wroteIndex = true;
   }
+  var newLock = {
+    /* schema 2：新增 generated 段（生成物的 sha256）。
+       旧锁（1）读得动 —— 缺这个段时 classifyGenerated 会走重建路径。 */
+    schema: 2, agentcss: libVersion(),
+    requested: requested, components: r.components, 'with': r['with'],
+    files: {}, generated: {}
+  };
+  r.files.forEach(function (rel) { newLock.files[rel] = sha256(fs.readFileSync(libFile(rel))); });
+  if (idx) {
+    var gh = generatedHashes(idx);
+    Object.keys(gh).forEach(function (n) { newLock.generated[n] = gh[n]; });
+  } else if (lock && lock.generated) {
+    newLock.generated = lock.generated;     // --no-index：没重写就不改记录
+  }
+  /* 锁最后写：index 写失败时不会留下一份"声称生成物是新的"的锁。 */
+  writeAtomic(path.join(dir, LOCK_NAME), JSON.stringify(newLock, null, 2) + '\n');
   return res;
 }
 
@@ -307,15 +391,19 @@ function upgrade(dirArg, opts) {
   });
 
   function count(s) { return states.filter(function (x) { return x.state === s; }).length; }
+  var idx = opts.noIndex ? null : indexFiles(r.files);
+  var gstates = idx ? classifyGenerated(dir, idx, lock) : [];
   var summary = {
     current: count('current'), outdated: count('outdated'), modified: count('modified'),
-    missing: count('missing'), newRequired: count('new-required'), removedUpstream: count('removed-upstream')
+    missing: count('missing'), newRequired: count('new-required'), removedUpstream: count('removed-upstream'),
+    generatedModified: gstates.filter(function (g) { return g.state === 'modified'; }).length
   };
   var stale = summary.outdated + summary.missing + summary.newRequired;
   var res = {
-    ok: stale === 0 && summary.modified === 0,
+    ok: stale === 0 && summary.modified === 0 && summary.generatedModified === 0,
     dir: dir, lockVersion: lock.agentcss, libVersion: libVersion(),
-    components: r.components, files: states, summary: summary, applied: [], skipped: []
+    components: r.components, files: states, generated: gstates,
+    summary: summary, applied: [], skipped: []
   };
   if (!opts.apply) {
     if (!res.ok) res.kind = 'stale';
@@ -340,16 +428,36 @@ function upgrade(dirArg, opts) {
       lockFiles[s.path] = sha256(fs.readFileSync(libFile(s.path)));
     }
   });
-  var newLock = {
-    schema: 1, agentcss: res.skipped.length ? lock.agentcss : libVersion(),
-    requested: lock.requested || r.components, components: r.components, 'with': lock['with'] || [],
-    files: lockFiles
-  };
-  writeAtomic(path.join(dir, LOCK_NAME), JSON.stringify(newLock, null, 2) + '\n');
-  if (!opts.noIndex) {
-    var idx = indexFiles(r.files);
-    Object.keys(idx).forEach(function (n) { writeAtomic(path.join(dir, n), idx[n]); });
+  /* 生成物与组件文件同一套规则（WP0-R2）：被改过就跳过，--force 才覆盖。
+     只记录**真的写下去 / 本来就一致**的哈希 —— 跳过的那个保持旧值，
+     否则下次它会看起来"没被改过"，保护就失效了。 */
+  var lockGenerated = {};
+  if (idx) {
+    gstates.forEach(function (g) {
+      if (g.state === 'same') { lockGenerated[g.path] = g.hash; return; }
+      if (g.state === 'modified' && !force) {
+        res.skipped.push(g.path);
+        /* 🔴 保留**旧**指纹，不能删。删了下次就没有参照物，只能走重建路径；
+           保留着，下一次仍然会判出"它被改过" —— 保护是持续的，不是一次性的。 */
+        if (lock.generated && lock.generated[g.path]) {
+          lockGenerated[g.path] = lock.generated[g.path];
+        }
+        return;
+      }
+      writeAtomic(path.join(dir, g.path), idx[g.path]);
+      lockGenerated[g.path] = g.hash;
+      res.applied.push(g.path);
+    });
+  } else if (lock.generated) {
+    lockGenerated = lock.generated;
   }
+  var newLock = {
+    schema: 2, agentcss: res.skipped.length ? lock.agentcss : libVersion(),
+    requested: lock.requested || r.components, components: r.components, 'with': lock['with'] || [],
+    files: lockFiles, generated: lockGenerated
+  };
+  /* 锁最后写：index 写失败时不会留下一份"声称生成物是新的"的锁。 */
+  writeAtomic(path.join(dir, LOCK_NAME), JSON.stringify(newLock, null, 2) + '\n');
   res.ok = res.skipped.length === 0;
   if (!res.ok) {
     res.kind = 'conflict';

@@ -63,7 +63,7 @@
 | 英文一页速览 | `llms.txt` / `llms-full.txt`（发现层；本文件是中文详版） |
 | 页面怎么搭 | `04-recipes/` 下的示例；要写报告/长文就先 `node ai/cli.js scaffold list` |
 | 把组件拷进项目（不走 npm） | `node ai/cli.js add <组件…> --to <目录>`：CSS + 配对 JS + 声明的 CSS 依赖 + 基础令牌，逐字节拷贝并写 `agentcss.lock.json`。**别手写文件清单**——漏拷带 JS 的组件，是最常见的「看起来能用其实不能用」 |
-| 拷贝过期了没有 | `node ai/cli.js upgrade <目录>`（只报告：过期 / 被改过 / 缺失，退出码 1 = 不一致）；确认后加 `--apply`。被手改的文件默认不覆盖，要覆盖加 `--force` |
+| 拷贝过期了没有 | `node ai/cli.js upgrade <目录>`（只报告：过期 / 被改过 / 缺失，退出码 1 = 不一致）；确认后加 `--apply`。被手改的文件默认不覆盖，要覆盖加 `--force`（**含 `index.css` / `index.js`** —— 你调过的 `@import` 顺序也算手改） |
 | 写完了对不对 | `node ai/cli.js check <页面.html>`（类名/结构/版式必有件） |
 | 写完好不看 | `node ai/cli.js shot <页面.html> --out shot-{width}.png --width=390,1440 --full` |
 | 令牌怎么改 | README「主题定制」（覆盖 CSS 变量，不需重新编译） |
