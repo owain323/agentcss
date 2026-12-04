@@ -44,6 +44,12 @@ on:
 #   gate.yml / release.yml 早已统一成 persist-credentials: false，这里是漏网。
 #   ⇒ 工作流级只读，write 只给这一个 job；checkout 不落盘；
 #     token 只在最后一步以 env 形式出现，用完立刻拆掉并**断言**已拆干净。
+#
+#   ⚠️ 2026-12（WP0-R8）：上面那个"断言"本身也曾是泄漏点。它用
+#     `git config --get-regexp` 并回显整行，而 `http.<url>.extraheader` 的值
+#     就是 base64 的 `AUTHORIZATION: …` ⇒ **发现凭据的那一刻，凭据被写进
+#     Actions 日志**（日志对协作者可读）。现在只输出键名，见
+#     05-audit/assert-no-cred.sh。这条是静态读出来的，没有实际发生过泄漏。
 permissions:
   contents: read
 
@@ -76,12 +82,11 @@ jobs:
       - name: 断言 checkout 没把凭据留在 .git/config
         run: |
           set -euo pipefail
-          leak=$(git config --local --get-regexp 'credential\.|http\..*extraheader' || true)
-          if [ -n "$leak" ]; then
-            echo "::error::checkout 在 .git/config 里留下了凭据：$leak"
-            exit 1
-          fi
-          echo "OK  .git/config 无凭据（npm ci / 浏览器 / 截图期间都不持有写权限）"
+          # 🔴 2026-12（WP0-R8）：断言逻辑搬进 05-audit/assert-no-cred.sh。
+          #    原来这里内联 `--get-regexp` 并回显整行 —— 而 extraheader 的
+          #    值就是 base64 的 Authorization：检查器在发现凭据时会把凭据
+          #    写进 Actions 日志。现在脚本只输出键名，且"读不了配置"不判通过。
+          bash 05-audit/assert-no-cred.sh "checkout 之后（npm ci / 浏览器 / 截图期间都不持有写权限）"
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -153,9 +158,6 @@ jobs:
           trap - EXIT
 
           # 推送后断言：配置里不许留下任何凭据形态（含 extraheader）
-          left=$(git config --local --get-regexp 'credential\.|http\..*extraheader' || true)
-          if [ -n "$left" ]; then
-            echo "::error::推送后 .git/config 仍有凭据配置：$left"
-            exit 1
-          fi
+          # 🔴 同 checkout 那条：只列键名，不回显值（WP0-R8）。
+          bash 05-audit/assert-no-cred.sh "推送之后"
           echo "已推送：$BR（凭据已拆除）"

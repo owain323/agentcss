@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""
+cred-log-gate.py — 凭据断言只许报键名，不许回显值
+
+============================================================================
+🔴 为什么需要它（2026-12 · WP0-R8）
+----------------------------------------------------------------------------
+`record-baseline.yml` 的两处凭据断言原来长这样：
+
+    leak=$(git config --local --get-regexp 'credential\.|http\..*extraheader' || true)
+    echo "::error::checkout 在 .git/config 里留下了凭据：$leak"
+
+`git config --get-regexp` **默认连值一起打印**，而
+`http.<url>.extraheader` 的值就是 base64 的 `AUTHORIZATION: …`。
+⇒ 一个专门用来发现凭据残留的检查器，在它**真的发现凭据**时，会把那把钥匙
+   原样写进 Actions 日志 —— 而日志对仓库协作者可读、且长期留存。
+
+这不是"可能被读到"，是"必然被记录"。所以这条不是风格问题。
+
+⚠️ 本条是**静态读出来的**，本轮没有发生过实际泄漏。修复也不是把判据放宽，
+   而是把回显收窄成键名（`--name-only`）—— 键名里的 URL 不是秘密，值是。
+
+============================================================================
+判据（每条都配反向控制）
+----------------------------------------------------------------------------
+  ① 有凭据时：退出码 1，且输出**不含**敏感值（原值 / base64 / AUTHORIZATION）
+  ② 有凭据时：输出**必须含键名** —— 否则可能是"什么都没查"也退出 1
+  ③ 无凭据时：退出码 0
+  ④ 读不了 .git/config 时：退出码 2，**不许**判 0
+     （原来的 `|| true` 把"无匹配"和"读不了"混成一种，读不到也叫通过）
+  ⑤ `record-baseline.yml` 必须真的调用这个脚本（两处断言），否则它是孤儿
+  ⑥ 元反向：把**旧写法**喂给同一份配置，敏感值必须出现
+     —— 证明 ① 的"不含"不是恒真
+
+用法：
+    python3 05-audit/cred-log-gate.py
+    python3 05-audit/cred-log-gate.py --selftest
+退出码：0 = 通过；1 = 有判据不满足
+============================================================================
+"""
+import base64
+import io
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SCRIPT = os.path.join(HERE, 'assert-no-cred.sh')
+WF = os.path.join(ROOT, '.github', 'workflows', 'record-baseline.yml')
+
+# 哨兵：故意长得一眼可辨，且**两个形态都查** —— 原值与被 base64 后的值。
+SENTINEL = 'SENTINEL-DO-NOT-ECHO-9f3a1c'
+B64 = base64.b64encode(SENTINEL.encode('utf-8')).decode('ascii')
+HEADER_VALUE = 'AUTHORIZATION: basic ' + B64
+SECRETS = (SENTINEL, B64, 'AUTHORIZATION')
+
+OLD_FORM = """set -uo pipefail
+leak=$(git config --local --get-regexp 'credential\\.|http\\..*extraheader' || true)
+if [ -n "$leak" ]; then
+  echo "::error::有凭据：$leak"
+  exit 1
+fi
+exit 0
+"""
+
+
+def run_bash(script, ctx, cwd, extra_env=None):
+    env = dict(os.environ)
+    if extra_env:
+        env.update(extra_env)
+    p = subprocess.run(['bash', script, ctx], cwd=cwd,
+                       capture_output=True, text=True, env=env)
+    return p.returncode, (p.stdout or '') + (p.stderr or '')
+
+
+def judge(rc, out, want_rc):
+    """纯函数：返回问题列表。抽出来是为了能拿**坏脚本**喂它，证明它会红。"""
+    probs = []
+    if rc != want_rc:
+        probs.append('退出码 %d，期望 %d' % (rc, want_rc))
+    for s in SECRETS:
+        if s in out:
+            probs.append('输出里出现了敏感值 %r' % s)
+    return probs
+
+
+def make_repo(d, with_cred):
+    subprocess.run(['git', 'init', '-q'], cwd=d, check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if with_cred:
+        subprocess.run(['git', 'config', '--local',
+                        'http.https://github.com/.extraheader', HEADER_VALUE],
+                       cwd=d, check=True)
+        subprocess.run(['git', 'config', '--local',
+                        'credential.helper', '!f() { echo password=deadbeef; }; f'],
+                       cwd=d, check=True)
+
+
+def main():
+    if not os.path.isfile(SCRIPT):
+        print('  [FAIL] 找不到 %s' % os.path.relpath(SCRIPT, ROOT))
+        return 1
+    bad = 0
+
+    with tempfile.TemporaryDirectory(prefix='cred-log-') as T:
+        dirty = os.path.join(T, 'dirty')
+        clean = os.path.join(T, 'clean')
+        nowhere = os.path.join(T, 'nowhere')
+        for d in (dirty, clean, nowhere):
+            os.makedirs(d)
+        make_repo(dirty, True)
+        make_repo(clean, False)
+
+        # ① ② 有凭据：退出 1、不含值、含键名
+        rc, out = run_bash(SCRIPT, '有凭据的仓库', dirty)
+        probs = judge(rc, out, 1)
+        if 'extraheader' not in out:
+            probs.append('输出里没有键名 —— 无法确认它真的查到了（可能是空跑退出 1）')
+        if probs:
+            bad += 1
+            print('  [FAIL] ① 有凭据：%s' % '；'.join(probs))
+        else:
+            print('  PASS  ① 有凭据 → 退出 1，只报键名，敏感值未出现')
+
+        # ③ 无凭据：退出 0
+        rc, out = run_bash(SCRIPT, '干净的仓库', clean)
+        probs = judge(rc, out, 0)
+        if '无凭据' not in out:
+            probs.append('输出里没有"无凭据"字样')
+        if probs:
+            bad += 1
+            print('  [FAIL] ③ 无凭据：%s' % '；'.join(probs))
+        else:
+            print('  PASS  ③ 无凭据 → 退出 0')
+
+        # ④ 读不了配置：退出 2，不许判 0
+        #    GIT_CEILING_DIRECTORIES 让 git 不再向上找仓库 —— 否则临时目录
+        #    若恰好落在某个仓库里，这条会退化成"读到了空配置 ⇒ 0"。
+        rc, out = run_bash(SCRIPT, '非仓库目录', nowhere,
+                           {'GIT_CEILING_DIRECTORIES': nowhere})
+        if rc == 0:
+            bad += 1
+            print('  [FAIL] ④ 读不了配置却退出 0 —— 没查过不等于干净：%s'
+                  % out.strip()[:120])
+        elif rc != 2:
+            bad += 1
+            print('  [FAIL] ④ 读不了配置应退出 2，实得 %d：%s'
+                  % (rc, out.strip()[:120]))
+        else:
+            print('  PASS  ④ 读不了配置 → 退出 2（不冒充通过）')
+
+    # ⑤ workflow 必须真的调用它（两处断言）
+    try:
+        wf = io.open(WF, encoding='utf-8').read()
+    except IOError:
+        print('  [FAIL] ⑤ 读不到 %s' % os.path.relpath(WF, ROOT))
+        return 1
+    # ⚠️ 这里**只做行级过滤，不是 YAML 解析**：剔除以 `#` 开头的行（YAML 注释
+    #    与 run: 块内的 shell 注释都算），再判。理由很具体 —— 第一版没剔注释，
+    #    于是文件头那句"它用 `git config --get-regexp` 并回显整行"的**说明文字**
+    #    把判据判红了。判据不能因为注释提到坏模式就红，否则下次只能删注释。
+    #    局限：`cmd  # 注释` 这种行内注释不剔 —— 但那种位置不会出现本判据要
+    #    找的东西，写清楚比假装是解析器好。
+    code = '\n'.join(ln for ln in wf.splitlines()
+                     if not ln.lstrip().startswith('#'))
+    n = code.count('assert-no-cred.sh')
+    if n < 2:
+        bad += 1
+        print('  [FAIL] ⑤ record-baseline.yml 只引用了 %d 次脚本（应为 2 处断言）' % n)
+    else:
+        print('  PASS  ⑤ record-baseline.yml 两处断言都调用同一份脚本（%d 次）' % n)
+    if '--get-regexp' in code:
+        bad += 1
+        print('  [FAIL] ⑤ workflow 的 run: 里仍有内联的 --get-regexp（会回显值）')
+    else:
+        print('  PASS  ⑤ workflow 的 run: 里没有内联的 --get-regexp')
+
+    print('  判据 %d 条，失败 %d 条' % (5, bad))
+    return 1 if bad else 0
+
+
+def selftest():
+    """元反向：旧写法必须被这套判据抓住。"""
+    bad = 0
+    with tempfile.TemporaryDirectory(prefix='cred-log-rev-') as T:
+        dirty = os.path.join(T, 'dirty')
+        os.makedirs(dirty)
+        make_repo(dirty, True)
+
+        old = os.path.join(T, 'old.sh')
+        io.open(old, 'w', encoding='utf-8', newline='\n').write(OLD_FORM)
+        rc, out = run_bash(old, '旧写法', dirty)
+
+        # 旧写法的**退出码是对的**（它确实发现了凭据）—— 所以只测退出码的
+        # 判据会放过它。这里要证明的是：值确实被回显了，且 judge 抓得住。
+        if rc != 1:
+            bad += 1
+            print('  [FAIL] 旧写法退出码 %d，期望 1 —— 元反向的前提不成立' % rc)
+        else:
+            print('  PASS  旧写法确实退出 1（说明"只测退出码"会放过它）')
+
+        leaked = [s for s in SECRETS if s in out]
+        if not leaked:
+            bad += 1
+            print('  [FAIL] 旧写法没有回显任何敏感值 —— ① 的"不含"就无法证明有区分度')
+        else:
+            print('  PASS  旧写法回显了 %d 种敏感形态（%s…）'
+                  % (len(leaked), leaked[0][:12]))
+
+        probs = judge(rc, out, 1)
+        if not probs:
+            bad += 1
+            print('  [FAIL] judge 放过了回显值的脚本 —— 判据本身是空的')
+        else:
+            print('  PASS  judge 抓住了旧写法：%s' % '；'.join(probs)[:100])
+
+    print('  自检 3 条，失败 %d 条' % bad)
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(selftest() if '--selftest' in sys.argv else main())

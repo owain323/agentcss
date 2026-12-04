@@ -53,6 +53,15 @@
 - `record-baseline` 的 checkout 加 `persist-credentials: false`，工作流级权限降到
   `contents: read`（write 只给那一个 job）；写权限 token 只在推送步以 env 出现，
   用临时 `credential.helper`，用完立刻拆除并**断言** `.git/config` 已清空。
+- **那个「断言」自己也曾是泄漏点**：它用 `git config --get-regexp` 并回显整行，
+  而 `http.<url>.extraheader` 的值就是 base64 的 `AUTHORIZATION: …` —— 于是
+  「发现凭据」这个动作会把凭据写进 Actions 日志，而日志对仓库协作者可读、
+  长期留存。现在只输出**键名**（`--name-only`），键名里的 URL 不是秘密。
+  同时修掉一个假绿：原来的 `|| true` 把「无匹配」与「读不了配置」混成一种，
+  非仓库目录里什么都没查也打印 OK；现在后者退出 2。
+  断言收敛到 `05-audit/assert-no-cred.sh` 一份，新增 `cred-log` 门禁（含 `-rev`）：
+  造一份带哨兵的 `.git/config` **真跑一遍**，断言输出里不含该值，再用旧写法
+  做反向控制证明这条判据有区分度。（静态发现，本轮没有实际发生过泄漏。）
 
 ## [0.28.2] - 2026-12-04
 

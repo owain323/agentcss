@@ -128,7 +128,7 @@ _T0=$(date +%s)
 # 动机：全量 143 道要几分钟。改一个按钮就等几分钟，
 #       等于**开发流程在替我承担不必要的等待**。
 # 分层：
-#   MODE=precommit 提交前档：只跑五道秒级判据（7s）—— 见 _precommit_has
+#   MODE=precommit 提交前档：只跑七道秒级判据（约 10s）—— 见 _precommit_has
 #   MODE=fast      只跑静态检查（秒级）—— 跳过「组件层」
 #   MODE=component 只跑「组件层」（需浏览器 / 重型外部工具，分钟级）
 #   MODE=full      全量（收尾、发版前）
@@ -136,7 +136,8 @@ _T0=$(date +%s)
 # 🔴 为什么要有 precommit 这一档（2026-11-05）：
 #   实测 fast 是 228s —— push 前跑没问题，**每次 commit 跑不现实**。
 #   不现实的结果不是"少跑一点"，而是"这次先不跑"，最后等于没有门禁。
-#   ⇒ 把「改一行就可能破、且秒级能出结果」的五道单独成档，配 pre-commit hook。
+#   ⇒ 把「改一行就可能破、且秒级能出结果」的几道单独成档，配 pre-commit hook。
+#     （数量不写死在这里 —— 以 _precommit_has() 的名单为准，改一处即可。）
 #   ⚠️ precommit 绿只代表"可以提交"，**不代表可以发版**：
 #      浏览器判据、视觉基线、打包闭包都不在这一档。
 #
@@ -257,8 +258,12 @@ _precommit_has() { # _precommit_has <名字> → 0 表示这一档要跑
   #   —— **泄漏类判据不在提交路径上**，而 .git/hooks 里一个钩子都没装
   #   ⇒ 整条链没有任何一处拦得住。凭证一旦 push 出去，撤销只能靠轮换。
   #   耗时实测 3.1s（1099 文件），加进来后 precommit 约 10s，可接受。
+  # 🔴 2026-12（WP0-R8）：同理加 cred-log —— 它是"凭据检查器自己会不会漏
+  #   凭据"的判据，与 leak 同一类（泄漏），实测 <1s。
+  #   ⚠️ 档内数量以本行为准：ai-layer / html-check / prose / unit / tsc /
+  #      leak / cred-log = 七道。上面那句"五道"是加 leak 之前写的，已订正。
   case "$1" in
-    ai-layer|html-check|prose|unit|tsc|leak) return 0 ;;
+    ai-layer|html-check|prose|unit|tsc|leak|cred-log) return 0 ;;
   esac
   return 1
 }
@@ -657,6 +662,12 @@ run "workflow"   node 05-audit/workflow-gate.js
 #   把映射出来的参数喂回 shot-baseline.py --list，由被调用方自己判。
 #   （workflow-gate 只看 YAML 形状，看不出 `--dir light` 会被 CLI 拒绝。）
 run "baseline-set" node 05-audit/baseline-set-gate.js
+# 凭据断言**自己**不许漏凭据：`git config --get-regexp` 会连值一起打印，而
+#   extraheader 的值就是 base64 的 Authorization ⇒ 发现凭据时把凭据写进日志。
+#   真的造一份带哨兵的 .git/config 跑一遍，断言输出里没有它；反向控制证明
+#   旧写法会被抓到。另判"读不了配置"必须退出 2（不许 `|| true` 混成通过）。
+run "cred-log"     $PY 05-audit/cred-log-gate.py
+run "cred-log-rev" $PY 05-audit/cred-log-gate.py --selftest
 # 浏览器引擎矩阵：跑起来的引擎之间 UA 必须**两两不同**（不许"三个作业跑同一个浏览器"）
 run "engine"     node 05-audit/engine-gate.js
 # 规范三层分离：Invariant 层不许被 Contract / Guidance 污染
