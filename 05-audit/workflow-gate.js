@@ -346,6 +346,36 @@ function check(dir) {
       } else {
         oks.push(tag + ' 装了依赖');
       }
+      /* ⑥ 用户输入不许拼进 shell 源码（script injection）
+       *
+       * 🔴 2026-12（WP0-C2）：`run: DIR='${{ github.event.inputs.dir }}'`
+       *    把 UI 输入拼进了脚本源码 —— `-f dir="'; rm -rf /; echo '"`
+       *    会被 shell 当成三条命令。修法两层：inputs 加 type: choice 锁值域，
+       *    以及 env: 传参让值只当字符串、不当代码。这道门禁守第二层。
+       *
+       * ⚠️ 必须剥掉 shell 注释行再判 —— 说明文字里写「不要这么写」是正常的，
+       *    把它一起判红，等于逼人删掉解释。第一版没剥，当场自己咬自己。
+       */
+      var INJECT = [
+        [/\$\{\{[^}]*github\.event\.inputs\./, 'github.event.inputs.*'],
+        [/\$\{\{\s*inputs\./, '${{ inputs.* }}'],
+        [/\$\{\{[^}]*github\.head_ref/, 'github.head_ref'],
+        [/\$\{\{[^}]*github\.event\.(issue|pull_request|comment|review|discussion)\.[a-z_]+\.(title|body)/,
+          'issue / PR 的标题或正文']
+      ];
+      steps.forEach(function (st, si) {
+        if (!st || typeof st.run !== 'string') return;
+        var code = st.run.split('\n').map(function (l) {
+          return l.trim().charAt(0) === '#' ? '' : l;
+        }).join('\n');
+        INJECT.forEach(function (pair) {
+          if (pair[0].test(code)) {
+            errs.push(tag + '：第 ' + (si + 1) + ' 个 run 步骤把 ' + pair[1] +
+              ' 直接拼进脚本 ⇒ script injection。' +
+              '改成 env: 传参，shell 里只做比较');
+          }
+        });
+      });
     });
   });
 
@@ -464,6 +494,21 @@ function selftest() {
   expect('workflow 目录为空 ⇒ 必须红（不许"扫到 0 个"算通过）',
     null,
     '这份"通过"不作数');
+
+  /* ⑥ script injection：正例必须红，两个反例必须绿
+     —— 反例 1 是「说明文字里提到这种写法」，反例 2 是「正确用法」。
+        少了反例 1，判据会逼人删注释；少了反例 2，判据会逼人放弃 env 传参。 */
+  expect('run 里直接拼 github.event.inputs ⇒ 必须红',
+    GOOD.replace('      - run: python3 05-audit/leak-scan.py',
+      "      - run: DIR='${{ github.event.inputs.dir }}'; echo \"$DIR\""),
+    'script injection');
+  expectGreen('shell 注释里提到这种写法 ⇒ 不许红（先剥注释再判）',
+    GOOD.replace('      - run: python3 05-audit/leak-scan.py',
+      '      - run: |\n          # 不许写成 ${{ github.event.inputs.dir }}\n          echo ok'));
+  expectGreen('env: 传参 + shell 只做比较 ⇒ 不许红（正确用法）',
+    GOOD.replace('      - run: python3 05-audit/leak-scan.py',
+      '      - env:\n          DIR: ${{ github.event.inputs.dir }}\n' +
+      '        run: |\n          if [ "$DIR" = "all" ]; then echo all; fi'));
 
   /* 🔴 反向方向之一：**动态拼出来的脚本名不许误报**
      （`node "05-audit/${c}-check.js"` 是真的存在于仓库 workflow 里的写法） */

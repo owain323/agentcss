@@ -21,9 +21,18 @@ on:
   workflow_dispatch:
     inputs:
       dir:
-        description: '要重录的套别（all / light / dark / rtl）'
+        description: '要重录的套别'
         required: false
         default: 'all'
+        # 🔴 2026-12（WP0-C2）：type: choice 是**第一层**防护 —— 值域被
+        #    UI 锁死，传不进任意字符串。但它不是唯一防线：API 调用方仍可能
+        #    绕过 UI 直接提交 inputs，所以下面那一层 env: 传参也必须要有。
+        type: choice
+        options:
+          - all
+          - light
+          - dark
+          - rtl
 
 # `uses:` 一律钉提交 SHA + 行尾版本号 —— 理由见 gate.yml 头部的「供应链」段。
 permissions:
@@ -61,9 +70,17 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: 录基线
+        # 🔴 2026-12（WP0-C2）：输入值**只能**经 env 进 shell，不许写成
+        #    DIR='${{ github.event.inputs.dir }}'。
+        #    那种写法是把用户输入拼进脚本源码：`-f dir="'; rm -rf /; echo '"`
+        #    会被 shell 当成三条命令执行。改成环境变量后，值再野也只是一个
+        #    字符串字面量，`[ "$DIR" = "all" ]` 只做比较、不做求值。
+        #    type: choice 是第一层，这里是第二层 —— 两层都要，因为 API 调用
+        #    方可以绕过 UI 直接提交 inputs。
+        env:
+          DIR: ${{ github.event.inputs.dir }}
         run: |
           set -euo pipefail
-          DIR='${{ github.event.inputs.dir }}'
           if [ "$DIR" = "all" ]; then
             python3 05-audit/shot-baseline.py --update
             # 🔴 0.27.23（print 基线平台分集）：print 基线也**按平台各存一套**——
