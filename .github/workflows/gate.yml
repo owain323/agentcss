@@ -152,7 +152,13 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          # 🔴 2026-12（WP0-C1）：与 release.yml / record-baseline.yml 统一到 22。
+          #   本地实测在 22.22.2，而这里跑 20 ⇒ 两套运行时，同一份代码可能
+          #   一边绿一边红，而且红的原因看起来像代码问题。
+          #   22.12.0 是 Node 22 进入 LTS 的版本；写 '22' 取最新 22.x，必然 >= 22.12.0。
+          #   ⚠️ package.json 的 engines 仍是 >=18（不提高对消费者的要求），
+          #      因此 18/20 不在 CI 覆盖内 —— 这是已知缺口，不假装覆盖了。
+          node-version: '22'
 
       # 🔴 视觉基线**锚在字体上**，而 ubuntu 默认没有 CJK/阿拉伯/希伯来字体。
       #   不装 ⇒ 文字整段变方框 ⇒ 像素比对全红，且红的原因与代码无关。
@@ -308,7 +314,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: 按锁文件安装
         run: npm ci
@@ -364,7 +370,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '22'
 
       # 🔴 0.27.21：print / a11y-ax / zoom-reflow /
       #   skel-lever 在首跑全引擎齐红（chromium 也红，本地 Windows 全绿）——
