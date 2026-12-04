@@ -363,17 +363,31 @@ CLAIMS = [
 
 # 「未登记扫描」的范围：这些文件里出现下列任一形态，必须被 CLAIMS 全部覆盖。
 # CHANGELOG 是历史记录，不在此列。
-# 🔴 0.27.21：SCAN_FILES 从 8 文件白名单改为**排除清单**——
+# 🔴 0.27.21：扫描面从 8 文件白名单改为**排除清单**——
 #   白名单枚举一定会漏（新增 docs/*.md 就在视野外，FACTS.md:118 自己承认）。
 #   排除清单比白名单更难漏：新产品 .md 自动进视野。
-SCAN_FILES = None  # 由 _gen_scan_files() 在运行时生成
+#
+# 🔴 2026-12（WP0-C5d）：扫描面必须跟着**调用方传进来的 root** 走。
+#   原来这个函数**没有参数**，用 `dirname(dirname(__file__))` 自己推真仓根 ——
+#   于是 `check_claims(tmp, …)` 在临时树上跑时，声明从 tmp 读、扫描面却是真仓。
+#   症状极隐蔽：tmp 里若恰好有和真仓**同名**的文件，判据看起来是好的
+#   （facts-gate 的 S5 就是这样"通过"的：它往 tmp 的 AGENTS.md 里塞了一句
+#    未登记声明，而真仓也有 AGENTS.md ⇒ 文件名对上了，扫描面才碰巧覆盖到）。
+#   一旦换成只在 tmp 里存在的文件名，同一句话就永远报不出来。
+#   实测同一棵临时树、同一句话，只改文件名：报 1 条 → 报 0 条。
+#   ⇒ 这不是"顺手补个参数"，是把「判据的对象」和「判据的视野」重新对齐。
 SCAN_DIRS = ('.', 'docs')
 
-def _gen_scan_files():
+
+def _gen_scan_files(root):
+    """列出 root 下需要做「未登记声明」扫描的文件，返回相对 root 的路径。
+
+    ⚠️ 不许再从 `__file__` 推根：那是"装了这份库的那棵树"，
+       不是"这次要审的那棵树"。两者在 --selftest 里不是同一棵。
+    """
     seen = set()
-    _r = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for d in SCAN_DIRS:
-        base = os.path.join(_r, d) if d != '.' else _r
+        base = root if d == '.' else os.path.join(root, d)
         if not os.path.isdir(base):
             continue
         for dirpath, dirnames, filenames in os.walk(base):
@@ -382,7 +396,7 @@ def _gen_scan_files():
             for fn in filenames:
                 if not fn.endswith(('.md', '.html', '.json', '.txt')):
                     continue
-                rel = os.path.relpath(os.path.join(dirpath, fn), _r)
+                rel = os.path.relpath(os.path.join(dirpath, fn), root)
                 rel = rel.replace(os.sep, '/')
                 # 🔴 0.27.21：排除清单按**相对路径**匹配。
                 #   之前拿文件名（basename）比对清单里的 'docs/FACTS.md' 这类
@@ -466,7 +480,7 @@ def check_claims(root, facts):
         registered[rel].extend(m.span() for m in hits)
 
     # 未登记的数字声明：防止有人新写一句 "41 components" 而没人管
-    _scan = _gen_scan_files()
+    _scan = _gen_scan_files(root)
     for rel in _scan:
         try:
             text = _text(root, rel)

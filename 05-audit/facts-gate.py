@@ -329,6 +329,27 @@ def selftest():
         check('S5 未登记声明被抓', any('未登记' in m for _, m in e),
               '; '.join(m for _, m in e[:2]))
 
+    # S5b 扫描面必须跟着 root 走（WP0-C5d）
+    #     🔴 S5 这条**以前是碰巧通过的**：它往 tmp 的 AGENTS.md 里塞声明，
+    #        而真仓也有 AGENTS.md ⇒ 旧实现（扫描面用 __file__ 推真仓）文件名
+    #        恰好对上，才"看见"了 tmp 里的内容。
+    #     ⇒ 换一个**真仓里不存在**的文件名。旧实现会报 0 条，新实现报 1 条。
+    #        这一条才是"S5 在测它自己声称的那件事"的证明。
+    with tempfile.TemporaryDirectory() as tmp:
+        _mk_root(tmp)
+        name = 'zzz-tmp-only-tree-probe.md'
+        assert not os.path.exists(os.path.join(ROOT, name)), \
+            '样本文件名不能与真仓重名，否则这条自检又退化成碰巧通过'
+        io.open(os.path.join(tmp, name), 'w', encoding='utf-8', newline='\n').write(
+            '顺带一提，这里有 7 个组件。\n')
+        e = _facts.check_claims(tmp, _fresh(tmp))
+        check('S5b 扫描面跟着 root 走（tmp 独有文件名也能抓到）',
+              any('未登记' in m for _, m in e), '; '.join(m for _, m in e[:2]))
+        # 反向：报出来的**位置**必须是临时树里那个文件名。
+        #   若旧实现还在扫真仓，这个位置根本不可能出现（真仓没有这个文件）。
+        check('S5b 反向：报出位置 = 临时树里的那个文件',
+              any(w == name for w, _ in e), '; '.join(w for w, _ in e[:2]))
+
     # S6 facts.json 过期 ⇒ compare 必须报
     with tempfile.TemporaryDirectory() as tmp:
         _mk_root(tmp)
