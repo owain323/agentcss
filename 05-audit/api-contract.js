@@ -26,7 +26,7 @@ const _canary = require('./_canary.js');
 if (process.env.FL_SKIP_CANARY !== '1') { try { _canary.assertOurs(); } catch(e) { /* :8000 不存在时门禁会自己报观测错误 */ } }
 const { launch } = require('./browser.js');
 /* 端口从环境变量来：由 _probe.py 起服务后通过 BASE 传下来（同 global-api-probe.js） */
-const BASE = process.env.BASE || 'http://127.0.0.1:8000';
+const BASE = require('./_base-url');   // WP0-C6：基址只有一个读取点
 
 /* 在页面上下文里执行：按组件名创建实例并取形状。
  *⚠️ 用字符串注入而不是 new Function 传函数 ——

@@ -52,7 +52,16 @@ export { chromium };
 export const ADB_EXE = ANDROID_BENCH_ROOT + '/sdk/platform-tools/adb.exe';
 export const RESULTS_DIR = ANDROID_BENCH_ROOT + '/results';
 export const REPORT_PATH = RESULTS_DIR + '/report.json';
-export const BASE_URL = 'http://localhost:8000';
+/* 🔴 2026-12（WP0-C6）：原来这里是写死的 'http://localhost:8000'，
+   连环境变量都改不动 —— 想在 8001 上跑一次台架只能改源码。
+   现在认 `AGENTCSS_BASE_URL`（与 05-audit 下 10 个门禁同一个名字）。
+
+   ⚠️ 默认值**故意**与门禁不同：门禁用 `127.0.0.1`，台架用 `localhost`。
+      台架跑的是**手机上**的 Chrome，地址经 `adb reverse tcp:8000 tcp:8000`
+      映射回主机 —— 设备侧 `localhost` 才是那条隧道；写 `127.0.0.1` 同样能通，
+      但 `localhost` 与文档里的 adb 命令一致，出问题时不至于怀疑到地址写法上。
+      这不是"两套默认值"的漂移，是两个不同的观测位置。 */
+export const BASE_URL = process.env.AGENTCSS_BASE_URL || 'http://localhost:8000';
 export const CDP_URL = 'http://127.0.0.1:9222';
 
 export function sleep(ms) {

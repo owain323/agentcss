@@ -36,7 +36,7 @@ const { launch } = require('./browser.js');
 
 const ROOT = path.join(__dirname, '..');
 const DIR = path.join(ROOT, '09-assets', 'icons');
-const BASE = process.env.BASE || 'http://127.0.0.1:8000';
+const BASE = require('./_base-url');   // WP0-C6：基址只有一个读取点
 
 /* ---------------- ①②③ 磁盘判据（纯函数，selftest 直接喂夹具） ---------- */
 

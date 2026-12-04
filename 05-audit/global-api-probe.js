@@ -63,7 +63,7 @@ const TARGETS = {
    8000 被别的进程占着时，16 个全局全部"探不到"，门禁报的是
    「ai/components.json 声明了浏览器里不存在的 global」—— 把量具的问题
    说成了实现的问题。`_probe.py` 现在会起一个自己的端口并通过 BASE 传下来。 */
-const BASE = process.env.BASE || 'http://127.0.0.1:8000';
+const BASE = require('./_base-url');   // WP0-C6：基址只有一个读取点
 
 /* 按页面分组，一个页面只开一次 tab */
 const BY_PAGE = {};

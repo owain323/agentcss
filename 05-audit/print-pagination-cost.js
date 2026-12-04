@@ -44,7 +44,7 @@ const { spawnSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
-const BASE = process.env.BASE || 'http://127.0.0.1:8000';
+const BASE = require('./_base-url');   // WP0-C6：基址只有一个读取点
 const FIXTURE = '/05-audit/fixtures/print-blocks/index.html';
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(f);

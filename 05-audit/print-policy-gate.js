@@ -55,7 +55,7 @@ const path = require('path');
 const fs = require('fs');
 
 const ROOT = path.join(__dirname, '..');
-const BASE = process.env.BASE || 'http://127.0.0.1:8000';
+const BASE = require('./_base-url');   // WP0-C6：基址只有一个读取点
 const FIXTURE = '/05-audit/fixtures/print-policy/probe.html';
 const DEFAULTS_CSS = '01-tokens/tokens.css';
 

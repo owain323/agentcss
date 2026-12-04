@@ -17,7 +17,8 @@ import sys
 
 # 🔴 0.27.21：BASE 从环境变量来（_probe.py 独占空闲端口后传下来）；
 #    硬编码版本在 CI 上对不上探测实际用的那台服务（同 _canary.js）。
-BASE = os.environ.get('BASE') or 'http://127.0.0.1:8000'
+# 🔴 2026-12（WP0-C6）：读取点收敛到 `_base_url` —— 优先级与 JS 侧一字不差。
+from _base_url import BASE  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 

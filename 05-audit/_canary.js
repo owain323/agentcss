@@ -13,7 +13,7 @@ const fs = require('fs');
 //    硬编码 :8000 的版本在 CI 上必红：Server.ensure() 现在独占**空闲端口**，
 //    canary 却去敲 8000 ⇒ 「:8000 上是另一棵树」的假观测错误。
 //    没有环境变量时回退 8000（check-all 起的那台就在那里）。
-const BASE = process.env.BASE || 'http://127.0.0.1:8000';
+const BASE = require('./_base-url');   // WP0-C6：基址只有一个读取点
 const ROOT = path.resolve(__dirname, '..');
 
 function sameTree() {

@@ -28,7 +28,7 @@ const { execFileSync } = require('child_process');
 const { launch } = require('./browser.js');
 
 const ROOT = path.resolve(__dirname, '..');
-const BASE = process.env.BASE || 'http://127.0.0.1:8000';
+const BASE = require('./_base-url');   // WP0-C6：基址只有一个读取点
 const SHOTS = path.join(ROOT, '10-review', 'shots');
 const PLAT = process.platform;
 const VIEW = { width: 393, height: 852 };

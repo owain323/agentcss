@@ -63,7 +63,7 @@ const path = require('path');
 const fs = require('fs');
 
 const ROOT = path.join(__dirname, '..');
-const BASE = process.env.BASE || 'http://127.0.0.1:8000';
+const BASE = require('./_base-url');   // WP0-C6：基址只有一个读取点
 const argv = process.argv.slice(2);
 
 /* 🔴 0.27.21：page.pdf / 打印产物判据是 **Chromium 专属**

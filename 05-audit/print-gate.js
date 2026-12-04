@@ -90,7 +90,7 @@ const { withPage } = require('./browser.js');
 const pdfPages = require('../ai/pdf-pages.js');
 
 const ROOT = path.dirname(__dirname);
-const BASE = process.env.BASE || 'http://127.0.0.1:8000';
+const BASE = require('./_base-url');   // WP0-C6：基址只有一个读取点
 /* 🔴 0.27.23（基线平台分集）：run 数等基线**按平台各存一套**（文字度量随
    平台字体而变——win32 录 984、linux 跑 1033，同一文件装不下两个真值）。
    ⇒ 基线文件按平台分：print-baseline-<platform>.json；record-baseline
