@@ -16,6 +16,9 @@ a11y.py — 无障碍静态门禁
    - 键盘是否真的可达 → 必须真机 Tab
    - focus 是否可见 → states.py + 真机
    - 屏幕阅读器实际播报内容 → 必须真机
+   - `<button>` 里只有 `<svg><title>…</title></svg>` 的图标按钮：
+     本门禁认 aria-label / 可见文本 / 内部 `<img alt>`，**不认 svg title**
+     ⇒ 会报成"没有可读文本"。这类按钮请补 aria-label（那本来也更稳）。
    🔴🔴 **JS 动态生成的内容扫不到** —— 本门禁只解析静态 HTML。
       实测踩过：states demo 里四个状态的标题是 JS 生成的 <h3>，
       静态扫不到 → 门禁放行；但运行时它们确实造成了 h1 → h3 跳级。
@@ -57,12 +60,16 @@ class Checker(HTMLParser):
         self.label_wrapping = 0     # 当前 label 深度
         self.headings = []          # (level, line)
         self.ids = set()
-        self._stack = []            # 记录未闭合的 label，用于判断包裹式
         self._in_label = False
-        self._text_depth = 0        # 在按钮内部时累计文本
-        self._btn_text = {}         # id/idx -> 累积文本
-        self._btn_open = 0
-        self._btn_needs_label = False
+        # 🔴 2026-12（WP0-C5e）：button 用一个**帧**记状态，而不是三个散落的标量。
+        #   原来这里是 `_text_depth` / `_btn_text` / `_btn_open` / `_btn_needs_label`
+        #    四个字段，其中三个**只写不读**（`_text_depth`、`_btn_text`、
+        #    以及 `_stack`）—— 看起来"在处理按钮文本"，实际上没有任何一处
+        #    把它们读出来判过。`finish()` 里也从来没有报告过空 button，
+        #    而本文件的文档第 10 行写着「3. <button> 无可读文本 WCAG 4.1.2」。
+        #    ⇒ 文档说查了、代码没查，比不查更危险（你会以为有人在看）。
+        #    帧结构：{'line': 起始行, 'named': 是否已获得可访问名}
+        self._btn_stack = []
 
     # -------------------------------------------------------------- helpers
     def _line(self):
@@ -100,14 +107,16 @@ class Checker(HTMLParser):
                 self._add(HIGH, 'img-alt',
                           '<img src="%s"> 缺 alt 属性（WCAG 1.1.1）。'
                           '装饰图要显式写 alt=""，不要省略' % a.get('src', '?')[:40])
+            # 图标按钮：`<button><img alt="删除"></button>` 的可访问名来自 alt
+            if self._btn_stack and a.get('alt', '').strip():
+                self._btn_stack[-1]['named'] = True
 
         elif tag == 'button':
-            self._btn_open += 1
-            self._btn_needs_label = True
-            if a.get('aria-label') or a.get('aria-labelledby'):
-                self._btn_needs_label = False
-            if not self._btn_text:
-                self._btn_text = {}
+            self._btn_stack.append({
+                'line': line,
+                # aria-label / aria-labelledby 直接给出可访问名
+                'named': bool(a.get('aria-label') or a.get('aria-labelledby')),
+            })
 
         elif re.match(r'h[1-6]$', tag):
             self.headings.append((int(tag[1]), line))
@@ -116,14 +125,22 @@ class Checker(HTMLParser):
         if tag == 'label':
             self._in_label = False
         elif tag == 'button':
-            self._btn_open = max(0, self._btn_open - 1)
-            if self._btn_open == 0:
-                self._btn_needs_label = False
+            # 🔴 2026-12（WP0-C5e）：这里原来把 `_btn_needs_label` 直接清零，
+            #    于是"空 button"这个状态在离开标签时被**抹掉**，finish() 再也
+            #    看不到它 —— 判据不是"判错了"，是**从来没判过**。
+            #    现在改成出栈时结算。
+            if self._btn_stack:
+                fr = self._btn_stack.pop()
+                if not fr['named']:
+                    self.problems.append((
+                        HIGH, 'button-name', fr['line'],
+                        '<button> 没有可读文本、也没有 aria-label（WCAG 4.1.2）。'
+                        '修法：写可见文字、加 aria-label，或给内部 <img> 一个 alt'))
 
     def handle_data(self, data):
-        # button 内的可见文本
-        if self._btn_open > 0 and data.strip():
-            self._btn_needs_label = False
+        # button 内的可见文本（含内部 <span> 等）都算可访问名
+        if self._btn_stack and data.strip():
+            self._btn_stack[-1]['named'] = True
 
     # -------------------------------------------------------------- 检查
     def _check_form(self, tag, a):
@@ -159,6 +176,16 @@ class Checker(HTMLParser):
 
     # -------------------------------------------------------------- 收尾
     def finish(self):
+        # 未闭合的 <button>：解析到结尾还留在栈里，一样要结算 ——
+        # 不能因为"没见到 </button>"就把它放过（截断的 HTML 也是真页面）。
+        for fr in self._btn_stack:
+            if not fr['named']:
+                self.problems.append((
+                    HIGH, 'button-name', fr['line'],
+                    '<button> 没有可读文本、也没有 aria-label（WCAG 4.1.2），'
+                    '且到文件结尾都没闭合'))
+        self._btn_stack = []
+
         # 标题层级
         if self.headings:
             h1 = [l for lvl, l in self.headings if lvl == 1]
@@ -205,7 +232,94 @@ def check_file(path):
     return c.finish(), len(c.headings)
 
 
+def _selftest():
+    """反向控制：判据必须在该红时红、该绿时绿。
+
+    🔴 2026-12（WP0-C5e）：为什么这条要有自检
+       `<button>` 判据此前的状态是「文档说查了、代码没查」，而**没有任何东西
+       会因此变红** —— 一篇 199 个 button 的仓库里放 0 个空按钮，判据错了
+       一百次也不会有人发现。判据的错法里，这一种最贵：
+       它不是"判错了"，是"从来没判过"，连假绿都算不上，是空转。
+      ⇒ 按本仓既有约定接成 `a11y-rev`（同 css-parse-rev / *-rev 系列）。
+    """
+    import tempfile
+
+    CASES = [
+        # (名字, HTML, 期望报 button-name)
+        ('空 button',                 '<button></button>', True),
+        ('只有空白',                   '<button>   \n </button>', True),
+        ('有文字',                     '<button>保存</button>', False),
+        ('aria-label',                '<button aria-label="关闭"></button>', False),
+        ('aria-labelledby',           '<button aria-labelledby="x"></button>', False),
+        ('文字在 span 里',             '<button><span>保存</span></button>', False),
+        ('图标按钮 img alt',           '<button><img src="a.png" alt="删除"></button>', False),
+        ('图标按钮 img 空 alt',        '<button><img src="a.png" alt=""></button>', True),
+        ('未闭合的空 button',          '<button>', True),
+        ('两个：一个空一个有字',        '<button></button><button>好</button>', True),
+        # 良性对照：这几种都不该被 button 判据牵连
+        ('正常页面（对照）',           '<p>正文</p><button>确定</button>', False),
+    ]
+
+    print('  === <button> 可访问名反向控制（WP0-C5e）===')
+    bad = 0
+    tmp = tempfile.mkdtemp(prefix='a11y-selftest-')
+
+    def scan(body):
+        """把一段 HTML 落盘再扫 —— 必须走 check_file 的真实入口，不许直接喂 Checker。"""
+        p = os.path.join(tmp, 'case.html')
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write('<!doctype html><html lang="zh"><head><title>t</title></head>'
+                    '<body>%s</body></html>' % body)
+        probs, _ = check_file(p)
+        return probs
+
+    try:
+        for name, body, want in CASES:
+            probs = scan(body)
+            got = any(rule == 'button-name' for _, rule, _, _ in probs)
+            if got == want:
+                print('  [OK  ] %-24s %s' % (name, '报' if want else '不报'))
+            else:
+                bad += 1
+                print('  [FAIL] %-24s 期望%s 实得%s' % (name, '报' if want else '不报',
+                                                        '报' if got else '不报'))
+                for x in probs:
+                    print('         %r' % (x,))
+
+        # 元反向：把 handle_endtag 换回"出栈但不结算"的旧行为，空 button 必须变不报。
+        # 否则"修好了"只是一句口号 —— 也许这些样本本来就逼不出这个 bug。
+        orig = Checker.handle_endtag
+
+        def legacy(self, tag):
+            if tag == 'label':
+                self._in_label = False
+            elif tag == 'button':
+                if self._btn_stack:
+                    self._btn_stack.pop()      # 旧行为：出栈但**不结算**
+        try:
+            Checker.handle_endtag = legacy
+            leaked = any(rule == 'button-name' for _, rule, _, _ in scan('<button></button>'))
+        finally:
+            Checker.handle_endtag = orig
+        if leaked:
+            bad += 1
+            print('  [FAIL] 元反向：旧行为下空 button 仍然被报 ⇒ 样本逼不出 bug')
+        else:
+            print('  [OK  ] 元反向：旧行为下空 button 确实漏报')
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    if bad:
+        print('  ❌ %d 项不通过' % bad)
+        return 1
+    print('  ✅ <button> 反向控制全绿（%d 条）' % (len(CASES) + 1))
+    return 0
+
+
 def main():
+    if '--selftest' in sys.argv:
+        return _selftest()
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if not args or '--help' in sys.argv:
         print(__doc__)

@@ -855,6 +855,14 @@ done
 for g in states refs a11y viewport motion switch; do
   run "$g"       $PY "05-audit/$g.py" --dir $DIR_ARGS index.html
 done
+# 🔴 2026-12（WP0-C5e）：`a11y.py` 的文档第 10 行写着「<button> 无可读文本
+#    WCAG 4.1.2」，而代码里 `_btn_needs_label` / `_btn_text` / `_text_depth`
+#    三处状态**只写不读**，`finish()` 从来没报告过空 button。
+#    这不是"判错了"，是**从来没判过** —— 它连假绿都不算，是空转，
+#    而且空转时和真跑时的输出一模一样（都是 OK）。
+#    ⇒ 给它配反向控制，接成一步。否则下次谁再手写一遍状态机，
+#      症状会和这次一模一样：文档说查了，代码没查。
+run "a11y-rev" $PY 05-audit/a11y.py --selftest
 # --- 代码门禁---
 # ⚠️ es5-gate 吃的是**位置参数**（仓库根），不是 `--dir`。
 #    传 --dir 时它会扫到 0 个文件 ⇒ 0 违规 ⇒ 显示 PASS
