@@ -60,34 +60,54 @@ try {
 }
 
 // 反向控制：给白名单外关键字，必须抛错
+// 🔴 2026-12（WP0-C5f）：这里原来**自己重写了一遍白名单检查来测自己**。
+//    它读 _probe.schema.json 的**顶层键**，拿 SUPPORTED_KEYWORDS 比一遍，
+//    然后把"比出来了"当成"生产校验器会报"。可是生产校验器
+//    `assertSchemasUseOnlySupported()` 是**递归**走的（items / allOf /
+//    $defs / patternProperties 都会下去），而这段重写只看顶层 ——
+//    它证明的是"我这段代码能认出顶层未知键"，与被测函数毫无关系。
+//    同一个块里还有一个 `files` 数组，列了八份 schema 却从没被用过（幽灵变量）。
+//    ⇒ 正确做法：探针文件名**必须**落在 schemaFiles() 的视野里
+//      （`*.schema.json`），然后直接调生产函数，看它抛不抛。
+//      未知键故意放进 `items` 里 —— 顶层检查抓不到，正好把"重写"与"真调"区分开。
 (function () {
-  var v = require(path.join(AI, 'validate.js'));
+  var probe = path.join(AI, '_probe.schema.json');
+  // 上一次被强杀可能留下残骸。它会让**之后每一次**运行都红，
+  // 而且红的原因看起来像"仓库里真有问题"—— 先自愈再谈判据。
+  if (fs.existsSync(probe)) fs.unlinkSync(probe);
+  var threw = false;
+  var msg = '';
   try {
-    v.validate({ $defs: {} }, {});
-    // $defs 不在白名单，但 validate 不检查 —— 检查函数在 assertSchemas... 里
-    // ⇒ 这里直接构造一个含未知 $ 关键字的 schema 走 walk
-    var orig = fs.readFileSync(path.join(AI, 'contract.schema.json'), 'utf8');
-    fs.writeFileSync(path.join(AI, '_probe.schema.json'),
-      JSON.stringify({ $schema: 'x', $futureKeyword: true }, null, 2));
-    var threw = false;
+    fs.writeFileSync(probe, JSON.stringify({
+      type: 'object',
+      items: { $futureKeyword: true },
+    }, null, 2));
     try {
-      // 临时把探针纳入扫描：直接调用内部同样的逻辑
-      var files = ['contract.schema.json', 'components.schema.json',
-                   'tokens.schema.json', 'patch.schema.json',
-                   'behaviors.schema.json', 'tokens.audience.schema.json',
-                   'tokens.tree.schema.json', 'deprecations.schema.json'];
-      // 用同一套白名单手动扫探针
-      var SUP = require(path.join(AI, 'validate.js')).SUPPORTED_KEYWORDS;
-      var probe = JSON.parse(fs.readFileSync(path.join(AI, '_probe.schema.json'), 'utf8'));
-      Object.keys(probe).forEach(function (k) {
-        if (k.charAt(0) === '$' && SUP.indexOf(k) < 0) threw = true;
-      });
-    } catch (e) { /* ignore */ }
-    fs.unlinkSync(path.join(AI, '_probe.schema.json'));
-    expect(threw, '①′ 反向控制：白名单外的 $ 关键字会被认出来');
-  } catch (e) {
-    bad('①′ 反向控制', e.message);
+      validate.assertSchemasUseOnlySupported();
+    } catch (e) {
+      threw = true;
+      msg = String(e.message || '');
+    }
+  } finally {
+    if (fs.existsSync(probe)) fs.unlinkSync(probe);
   }
+  expect(threw, '①′ 反向控制：白名单外的 $ 关键字会被认出来',
+    '生产校验器没抛错 ⇒ 探针没进它的视野（文件名必须匹配 *.schema.json）');
+  // 元判据：抛错还不够，报错必须**点名那个键** ——
+  // 否则"抛了错"可能来自任何别的原因（读文件失败、JSON 坏了…），
+  // 而判据会把它当成"白名单生效了"。
+  expect(/\$futureKeyword/.test(msg),
+    '①″ 元判据：报错要点名 $futureKeyword',
+    '抛了错但没点名该键：' + msg.split('\n')[0]);
+  // 良性对照：探针清掉之后，同一个函数必须回到绿。
+  // 没有这一条，"会红"也可能只是仓库里本来就有问题，跟探针无关。
+  var clean = false;
+  try {
+    clean = validate.assertSchemasUseOnlySupported() === true;
+  } catch (e) {
+    clean = false;
+  }
+  expect(clean, '①‴ 良性对照：探针清掉后同一函数恢复绿');
 })();
 
 // ---------------------------------------------------------------- ② 事实文件符合 schema
