@@ -302,8 +302,64 @@ def resolve_vars(tokens, _depth=0):
     return {k: one(k, (k,)) for k in tokens}
 
 
+def _blank(chunk):
+    """等长空白（保留换行）—— 遮蔽后偏移量与行号都不变。"""
+    return ''.join('\n' if c == '\n' else ' ' for c in chunk)
+
+
+def _mask(css, mask_strings):
+    """遮蔽注释（可选：连字符串一起）的**唯一**实现。
+
+    🔴 2026-12（WP0-R3）：为什么必须合成一份
+      原来只有 `mask_comments`（只遮注释）。`strip_media` 拿它遮蔽后再正则找
+      结构性 `{`，于是字符串里的 `{` / `/*` 照样参与定位 —— 实测两条：
+        · `content: "@media print {"` ⇒ 把字符串里的 `{` 当规则起点，
+          `find_block` 从那里数括号，一路吃到文件结尾（删掉 59 字节真实 CSS）；
+        · `content: "/*"` ⇒ 被当成注释起点，遮蔽到 EOF，
+          后面**真的** `@media print` 块反而删不掉（0 字节被删）——
+          纸面墨阶重新混进屏幕对比度计算，正是这个函数存在的理由被抹掉。
+      ⇒ 词法状态只能有一份。这里做成一个扫描器 + 两个开关，
+        不让"遮蔽注释"和"遮蔽字符串"各写一遍（E31 同源病）。
+    """
+    out = []
+    i, n = 0, len(css)
+    while i < n:
+        if css.startswith('/*', i):
+            j = css.find('*/', i + 2)
+            j = n if j < 0 else j + 2
+            out.append(_blank(css[i:j]))
+            i = j
+            continue
+        c = css[i]
+        if c in '"\'':
+            q = c
+            j = i + 1
+            while j < n:
+                if css[j] == '\\':
+                    j += 2
+                    continue
+                if css[j] == q:
+                    j += 1
+                    break
+                j += 1
+            j = min(j, n)
+            out.append(_blank(css[i:j]) if mask_strings else css[i:j])
+            i = j
+            continue
+        # 普通代码段：一路走到下一个 `/*` 或下一个引号为止
+        j = css.find('/*', i)
+        j = n if j < 0 else j
+        for q in ('"', "'"):
+            k = css.find(q, i)
+            if 0 <= k < j:
+                j = k
+        out.append(css[i:j])
+        i = j
+    return ''.join(out)
+
+
 def mask_comments(css):
-    """把注释替换成**等长空白**（保留换行），偏移量与原文完全一致。
+    """把注释替换成**等长空白**（保留换行），偏移量与原文完全一致；字符串原样保留。
 
     🔴 为什么不能用 `strip_comments` 代替
       `strip_comments` 会**删掉**注释 ⇒ 之后拿到的一切下标都对不上原文，
@@ -318,23 +374,20 @@ def mask_comments(css):
       再靠 `[^{]*` 一路吃到真实的 `{` —— 看着"能用"，其实是**偶然对齐**：
       只要注释里在它之前出现任何 `{`（比如贴一段示例 CSS），
       整个定位就会静默偏移到错误位置，而门禁照样给出结论。
+
+    ⚠️ 本函数**不**遮蔽字符串（字符串是数据，有些消费方要读它的值）。
+       要定位结构性字符（`{` `}` `@media`）请用 `mask_noncode`。
     """
-    out = []
-    i, n = 0, len(css)
-    while i < n:
-        if css.startswith('/*', i):
-            j = css.find('*/', i + 2)
-            j = n if j < 0 else j + 2
-            chunk = css[i:j]
-            # 注释里换行要保留（否则行号全错），其余字符变空格
-            out.append(''.join('\n' if c == '\n' else ' ' for c in chunk))
-            i = j
-        else:
-            j = css.find('/*', i)
-            j = n if j < 0 else j
-            out.append(css[i:j])
-            i = j
-    return ''.join(out)
+    return _mask(css, False)
+
+
+def mask_noncode(css):
+    """遮蔽注释**与字符串**，只留结构性代码；偏移量/行号不变。
+
+    给"按结构定位"的判据用：在它上面找到的 `{` 一定是真结构括号，
+    不会是字符串里的字符（见 `_mask` 里的两条实测事故）。
+    """
+    return _mask(css, True)
 
 
 def strip_media(css, keyword='print'):
@@ -360,8 +413,17 @@ def strip_media(css, keyword='print'):
     一个函数各写一遍更差的版本 —— 这就是 E31 同源病：同一份逻辑写两遍，
     迟早打架，而且打架时**不抛异常**，只是悄悄少删/多删，门禁照样给结论。
     ⇒ 定位走 mask_comments（等长遮蔽，下标与原文一致），切块走 find_block。
+
+    🔴 2026-12（WP0-R3）：遮蔽必须**连字符串一起**
+    只遮注释时，字符串里的 `{` 仍然是"可见"的结构字符 —— 实测：
+      · `content: "@media print {"` ⇒ 定位到字符串里的 `{`，find_block 从那里
+        数括号（它不知道引号在它之前就打开了），一路吃到 EOF，删掉 59 字节；
+      · `content: "/*"` ⇒ mask_comments 把它当注释起点，遮蔽到 EOF，
+        后面真的 `@media print` 反而删不掉（纸面值混进屏幕对比度）。
+    ⇒ 定位改用 `mask_noncode`（注释 + 字符串一起遮蔽）。
+      find_block 仍然吃原文 —— 它自带字符串/注释跳过，且起点现在是**真**结构括号。
     """
-    masked = mask_comments(css)
+    masked = mask_noncode(css)
     pat = _re.compile(r'@media[^{]*\b' + _re.escape(keyword) + r'\b[^{]*\{')
     out, i = [], 0
     while True:
@@ -415,6 +477,18 @@ def _selftest():
          '@media print { .a { x: 1 } }\n.b { y: 2 }',
          '/* 讲 `@media (prefers-color-scheme: dark)` 时提到 print */\n\n.b { y: 2 }',
          'print'),
+        # ── P8/P9：字符串状态（WP0-R3 修的就是这两条）──────────────────
+        ('P8 字符串里含**完整的** @media print { —— 不许当规则起点',
+         '.a::before { content: "@media print {"; }\n'
+         '@media print { .b { x: 1 } }\n.c { y: 2 }',
+         '.a::before { content: "@media print {"; }\n\n.c { y: 2 }', 'print'),
+        ('P9 字符串里含 /* —— 不许把后面的真 @media 遮蔽掉',
+         '.a::before { content: "/*"; }\n'
+         '@media print { .b { x: 1 } }\n.c { y: 2 }',
+         '.a::before { content: "/*"; }\n\n.c { y: 2 }', 'print'),
+        ('P10 字符串里同时有 { 和 }（括号配平不许被字符串带偏）',
+         '@media print { .a::before { content: "}{" } }\n.b { x: 1 }',
+         '\n.b { x: 1 }', 'print'),
 
         # ── 反例：不该动的一个字节都不许动 ────────────────────────
         ('N1 无 @media ⇒ 原样',
@@ -441,11 +515,18 @@ def _selftest():
         ('E4 注释里含未配平 { 不许让定位偏移',
          '@media print { /* 示例 { */ .a { x: 1 } }\n.b { y: 2 }',
          '\n.b { y: 2 }', 'print'),
+        # ── E6：未闭合字符串（第三态）──────────────────────────────
+        # 语法上已经非法。行为与 find_block 的第三态一致：视为吃到结尾。
+        # 钉住它不是为了"这是对的"，是为了**下次改词法时能看见自己改了什么**。
+        ('E6 未闭合字符串 ⇒ 视为吃到结尾，不崩、不造字节',
+         '@media print { .a { content: "x } }\n.b { y: 2 }',
+         '', 'print'),
     ]
 
-    print('  === strip_media 反向控制（WP0-C5b）===')
-    bad = 0
+    print('  === strip_media 反向控制（WP0-C5b / R3）===')
+    checks, bad = 0, 0
     for name, src, want, kw in CASES:
+        checks += 1
         got = strip_media(src, kw)
         ok = got == want
         if not ok:
@@ -459,6 +540,7 @@ def _selftest():
 
     # 幂等性：对已经处理过的文本再跑一次，必须逐字节相同。
     # 不幂等意味着「删一半」，而删一半在门禁里看起来和删干净一模一样。
+    checks += 1
     once = strip_media('@media print { .a { x: 1 } }\n.b { y: 2 }', 'print')
     if strip_media(once, 'print') != once:
         bad += 1
@@ -466,10 +548,10 @@ def _selftest():
     else:
         print('  [OK  ] E5 幂等（跑两次 == 跑一次）')
 
-    # 反向控制的**元**控制：把 strip_media 换回修复前的实现，
-    # P5 / P6 / P7 必须变红。否则说明上面这三条样本根本逼不出这个 bug，
-    # 「修好了」只是一句口号。
-    def _legacy(css, keyword='print'):
+    # 反向控制的**元**控制：把实现换回修复前的版本，对应样本**必须变红**。
+    # 否则说明那些样本根本逼不出这个 bug，「修好了」只是一句口号。
+    def _legacy_v1(css, keyword='print'):
+        """0.28.2 之前：正则定位 + 自己数括号（不看注释、不看字符串）。"""
         out, i = [], 0
         pat = _re.compile(r'@media[^{]*\b' + _re.escape(keyword) + r'\b[^{]*\{')
         while True:
@@ -488,19 +570,61 @@ def _selftest():
             i = j
         return ''.join(out)
 
-    for name, src, want, kw in CASES:
-        if not name.startswith(('P5', 'P6', 'P7')):
-            continue
-        if _legacy(src, kw) == want:
-            bad += 1
-            print('  [FAIL] 元反向：%s 在旧实现下居然也过 ⇒ 样本逼不出 bug' % name)
-        else:
-            print('  [OK  ] 元反向：%s 在旧实现下确实红' % name)
+    def _old_mask_comments(css):
+        """0.28.2 的 mask_comments：只找 `/*`，不认字符串。
+
+        ⚠️ 必须**照抄**旧实现，不能调用现在的 mask_comments ——
+           本次重构顺手让它也会跳过字符串了（字符串里的 `/*` 不再是注释起点），
+           拿新版去冒充旧版，元反向就成了自己测自己。
+        """
+        out, i, n = [], 0, len(css)
+        while i < n:
+            if css.startswith('/*', i):
+                j = css.find('*/', i + 2)
+                j = n if j < 0 else j + 2
+                out.append(_blank(css[i:j]))
+                i = j
+            else:
+                j = css.find('/*', i)
+                j = n if j < 0 else j
+                out.append(css[i:j])
+                i = j
+        return ''.join(out)
+
+    def _legacy_v2(css, keyword='print'):
+        """0.28.2：mask_comments（只遮注释）+ find_block —— 本次修的就是它。"""
+        masked = _old_mask_comments(css)
+        pat = _re.compile(r'@media[^{]*\b' + _re.escape(keyword) + r'\b[^{]*\{')
+        out, i = [], 0
+        while True:
+            m = pat.search(masked, i)
+            if not m:
+                out.append(css[i:])
+                break
+            out.append(css[i:m.start()])
+            _, i = find_block(css, m.end() - 1)
+        return ''.join(out)
+
+    def _meta(label, impl, prefixes):
+        nonlocal checks, bad
+        for name, src, want, kw in CASES:
+            if not name.startswith(prefixes):
+                continue
+            checks += 1
+            if impl(src, kw) == want:
+                bad += 1
+                print('  [FAIL] 元反向（%s）：%s 在旧实现下居然也过 ⇒ 样本逼不出 bug'
+                      % (label, name))
+            else:
+                print('  [OK  ] 元反向（%s）：%s 在旧实现下确实红' % (label, name))
+
+    _meta('v1 不遮注释', _legacy_v1, ('P5', 'P6', 'P7'))
+    _meta('v2 只遮注释', _legacy_v2, ('P8', 'P9'))
 
     if bad:
         print('  ❌ %d 项不通过' % bad)
         return 1
-    print('  ✅ strip_media 反向控制全绿（%d 条）' % (len(CASES) + 4))
+    print('  ✅ strip_media 反向控制全绿（%d 条）' % checks)
     return 0
 
 
