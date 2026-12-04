@@ -585,6 +585,14 @@ section "=== 静态门禁 ==="
 run "contrast"   $PY 05-audit/contrast.py
 run "cmp-contrast" $PY 05-audit/component-contrast.py
 run "tierA-sync" $PY 05-audit/make-tiersnippet.py --check
+# 🔴 2026-12（WP0-C5b）：`_css.strip_media` 曾自己数花括号 ⇒ 在真实 tokens.css 上
+#    多删 **10225 字节**令牌声明，而它不抛异常、不打印、退出码 0 ——
+#    contrast / dark-gate / make-tiersnippet 三个消费方照常给出结论。
+#    安静的多删只有永久自检拦得住，所以这一步不是"又加一道门禁"，
+#    是给上面那三条判据配牙：它们的输入此前一直在被静默截断。
+#    （修复后三条的输出逐字节未变 —— 说明这个 bug 一直没造成误判，
+#     但那是运气，不是设计。）
+run "css-parse-rev" $PY 05-audit/_css.py --selftest
 # 🔴 2026-10-06 补：这条**本来就该在**，但一直没接进来。
 #    后果：theme-toggle.js 与 tokens.css 已经漂移了（28 vs 27 个暗色令牌），
 #    门禁一声不响 —— 而它自己的文档还写着「--check 已接进门禁」。

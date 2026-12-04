@@ -349,21 +349,164 @@ def strip_media(css, keyword='print'):
 
     屏幕判据只该看屏幕值。纸面值由 `print-gate`（读真实 PDF）管 ——
     两套判据各管一个介质，混在一起两边都不准。
+
+    🔴 2026-12（WP0-C5b）：切块不许自己数花括号
+    这里原来从 `{` 起自己 `depth += 1 / -= 1`，既不看注释也不看字符串，实测两处：
+      - `content: "}"` ⇒ depth 提前归零，块尾残留 ` }`（多删）
+      - 注释里举一段 `@media print { 废弃 }` 当例子 ⇒ 被当成真块，
+        连注释正文一起删掉，得到 `'/*  */'`（毁数据，且不报错）
+    而这个文件里两样工具都是现成的：`find_block` 早就实现了跳过注释与字符串的
+    配平，`mask_comments` 的文档更是在讲「注释里举 @media 当例子会静默偏移」。
+    一个函数各写一遍更差的版本 —— 这就是 E31 同源病：同一份逻辑写两遍，
+    迟早打架，而且打架时**不抛异常**，只是悄悄少删/多删，门禁照样给结论。
+    ⇒ 定位走 mask_comments（等长遮蔽，下标与原文一致），切块走 find_block。
     """
-    out, i = [], 0
+    masked = mask_comments(css)
     pat = _re.compile(r'@media[^{]*\b' + _re.escape(keyword) + r'\b[^{]*\{')
+    out, i = [], 0
     while True:
-        m = pat.search(css, i)
+        m = pat.search(masked, i)
         if not m:
             out.append(css[i:])
             break
         out.append(css[i:m.start()])
-        j, depth = m.end(), 1
-        while j < len(css) and depth:
-            if css[j] == '{':
-                depth += 1
-            elif css[j] == '}':
-                depth -= 1
-            j += 1
-        i = j
+        # m.end() - 1 是那个 `{`。mask_comments 只把注释字符换成等长空格、
+        # 偏移量不变，且真 `{` 不会被遮蔽 ⇒ 该下标在 css 上同样指向这个 `{`。
+        # find_block 保证返回的下标严格大于 `{` 的下标，循环不会原地打转。
+        _, i = find_block(css, m.end() - 1)
     return ''.join(out)
+
+
+# ===========================================================================
+# 自检（--selftest）
+# ===========================================================================
+# 🔴 2026-12（WP0-C5b）：为什么这条要变成**永久**自检，而不是一次性脚本
+#   这个 bug 的表现是「多删了 10225 字节真实 CSS」，而它**不抛异常、
+#   不打印、退出码 0** —— 三个消费方（contrast / dark-gate / make-tiersnippet）
+#   照常给出结论。一次性验证脚本跑完就没了，下次谁再手写一遍配平，
+#   症状会和这次一模一样，而且同样安静。
+#   ⇒ 按本仓既有约定（解析型模块一律带 --selftest，由 check-all.sh 接成
+#     *-rev 一步）把它钉住。四类样本齐全：正例 / 反例 / 边界 / 第三态。
+def _selftest():
+    import sys
+
+    CASES = [
+        # ── 正例：该删的必须删干净 ────────────────────────────────
+        ('P1 单个 print 块',
+         '@media print { .a { color: red } }\n.b { color: blue }',
+         '\n.b { color: blue }', 'print'),
+        ('P2 介质限定词（and）',
+         '@media screen and print { .a { color: red } }\n.b { x: 1 }',
+         '\n.b { x: 1 }', 'print'),
+        ('P3 多个块全删',
+         '@media print{.a{x:1}}\nmid\n@media print { .b { y: 2 } }\nend',
+         '\nmid\n\nend', 'print'),
+        ('P4 块内嵌套 @supports',
+         '@media print { @supports (color: red) { .a { color: red } } }\n.b { x: 1 }',
+         '\n.b { x: 1 }', 'print'),
+        ('P5 字符串里的 }（本条修的就是它）',
+         '@media print { .a::after { content: "}" } }\n.b { color: blue }',
+         '\n.b { color: blue }', 'print'),
+        ('P6 注释里的假 @media（本条修的就是它）',
+         '/* @media print { 废弃 } */\n@media print { .a { color: red } }\n.b { b: 2 }',
+         '/* @media print { 废弃 } */\n\n.b { b: 2 }', 'print'),
+        ('P7 注释里的 @media 把散文里的 print 串到真块（真实 tokens.css 的坑）',
+         '/* 讲 `@media (prefers-color-scheme: dark)` 时提到 print */\n'
+         '@media print { .a { x: 1 } }\n.b { y: 2 }',
+         '/* 讲 `@media (prefers-color-scheme: dark)` 时提到 print */\n\n.b { y: 2 }',
+         'print'),
+
+        # ── 反例：不该动的一个字节都不许动 ────────────────────────
+        ('N1 无 @media ⇒ 原样',
+         '.a { color: red }\n.b { color: blue }',
+         '.a { color: red }\n.b { color: blue }', 'print'),
+        ('N2 别的介质不许删',
+         '@media (min-width: 600px) { .a { x: 1 } }\n.b { y: 2 }',
+         '@media (min-width: 600px) { .a { x: 1 } }\n.b { y: 2 }', 'print'),
+        ('N3 @media printx 不许被 print 命中',
+         '@media printx { .a { x: 1 } }\n.b { y: 2 }',
+         '@media printx { .a { x: 1 } }\n.b { y: 2 }', 'print'),
+        ('N4 声明值里的 "print" 不许触发删除',
+         '@media screen { .a { content: "print" } }\n.b { y: 2 }',
+         '@media screen { .a { content: "print" } }\n.b { y: 2 }', 'print'),
+        ('N5 keyword=dark ⇒ print 块要留着',
+         '@media print { .a { x: 1 } }\n@media (prefers-color-scheme: dark) { .b { y: 2 } }',
+         '@media print { .a { x: 1 } }\n', 'dark'),
+
+        # ── 边界 / 第三态：畸形输入不许崩、不许吞掉后半截 ─────────
+        ('E1 未闭合块 ⇒ 吃到结尾，不崩',
+         '@media print { .a { x: 1 }', '', 'print'),
+        ('E2 空字符串', '', '', 'print'),
+        ('E3 只有注释', '/* 只有注释 */', '/* 只有注释 */', 'print'),
+        ('E4 注释里含未配平 { 不许让定位偏移',
+         '@media print { /* 示例 { */ .a { x: 1 } }\n.b { y: 2 }',
+         '\n.b { y: 2 }', 'print'),
+    ]
+
+    print('  === strip_media 反向控制（WP0-C5b）===')
+    bad = 0
+    for name, src, want, kw in CASES:
+        got = strip_media(src, kw)
+        ok = got == want
+        if not ok:
+            bad += 1
+            print('  [FAIL] %s' % name)
+            print('         输入: %r' % src)
+            print('         实得: %r' % got)
+            print('         期望: %r' % want)
+        else:
+            print('  [OK  ] %s' % name)
+
+    # 幂等性：对已经处理过的文本再跑一次，必须逐字节相同。
+    # 不幂等意味着「删一半」，而删一半在门禁里看起来和删干净一模一样。
+    once = strip_media('@media print { .a { x: 1 } }\n.b { y: 2 }', 'print')
+    if strip_media(once, 'print') != once:
+        bad += 1
+        print('  [FAIL] E5 幂等（跑两次 ≠ 跑一次）')
+    else:
+        print('  [OK  ] E5 幂等（跑两次 == 跑一次）')
+
+    # 反向控制的**元**控制：把 strip_media 换回修复前的实现，
+    # P5 / P6 / P7 必须变红。否则说明上面这三条样本根本逼不出这个 bug，
+    # 「修好了」只是一句口号。
+    def _legacy(css, keyword='print'):
+        out, i = [], 0
+        pat = _re.compile(r'@media[^{]*\b' + _re.escape(keyword) + r'\b[^{]*\{')
+        while True:
+            m = pat.search(css, i)
+            if not m:
+                out.append(css[i:])
+                break
+            out.append(css[i:m.start()])
+            j, depth = m.end(), 1
+            while j < len(css) and depth:
+                if css[j] == '{':
+                    depth += 1
+                elif css[j] == '}':
+                    depth -= 1
+                j += 1
+            i = j
+        return ''.join(out)
+
+    for name, src, want, kw in CASES:
+        if not name.startswith(('P5', 'P6', 'P7')):
+            continue
+        if _legacy(src, kw) == want:
+            bad += 1
+            print('  [FAIL] 元反向：%s 在旧实现下居然也过 ⇒ 样本逼不出 bug' % name)
+        else:
+            print('  [OK  ] 元反向：%s 在旧实现下确实红' % name)
+
+    if bad:
+        print('  ❌ %d 项不通过' % bad)
+        return 1
+    print('  ✅ strip_media 反向控制全绿（%d 条）' % (len(CASES) + 4))
+    return 0
+
+
+if __name__ == '__main__':
+    import sys as _sys
+    if '--selftest' in _sys.argv:
+        _sys.exit(_selftest())
+    _sys.stderr.write('用法: python _css.py --selftest\n')
+    _sys.exit(2)
