@@ -1,10 +1,8 @@
 {
   "fingerprint": "a65920940ec5a6ee",
   "pages": 50,
-  "head": "c7c4027",
+  "head": "5de1da2",
   "sets": [
-    "light",
-    "rtl",
-    "dark"
+    "light"
   ]
 }
