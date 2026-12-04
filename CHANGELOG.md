@@ -18,6 +18,8 @@
 
 ## [Unreleased]
 
+## [0.28.2] - 2026-12-04
+
 ### Added — `alert`（页内提示条）
 
 - **新组件 `02-primitives/alert`**：承载「读者不看会做错事、又要留在页面上」的信息
@@ -86,6 +88,63 @@
   被当 error 级拼写错误，把 agent 的修复引向错的一边。现在 ≤4 字符不判拼写、5–7 字符差 1、
   ≥8 字符差 2；库明确不覆盖的概念（头像、步骤条、分段控件……）报 `class-uncovered`
   并给替代做法，由门禁断言「表里的概念库里确实没有」。
+
+### Fixed — 审计门禁的「静默失效」（WP0）
+
+这一批全是**同一个病**：判据存在、文档说查了、平时输出 OK，但它看的不是它声称在看的对象。
+每一条都不抛异常、不打印、退出码 0 —— 红会有人来修，假绿不会。
+
+- **`_common.is_artifact` 由子串匹配改为路径段匹配。** 原来 `any(a in p …)` 让 `.gitignore`
+  因为含 `.git` 被当成 git 目录**整个跳过**；`my-node_modules-backup/` 同理。跳过 = 没扫 = 假绿。
+  改后新纳入 11 个一直被跳过的文件（`.gitignore`、`.gitattributes`、`.githooks/*`、4 个 workflow）。
+- **`_css.strip_media` 不再自己数花括号**，改为复用同文件既有的 `find_block`（跳过注释与字符串），
+  定位走 `mask_comments`。旧实现在真实 `tokens.css` 上多删 **10225 字节**令牌声明
+  （从注释里那句 `` `@media (prefers-color-scheme: dark)` `` 起匹配，`[^{]*` 跨过整段散文），
+  三个消费方（contrast / dark-gate / make-tiersnippet）一直在被啃过的令牌表上算结论。
+- **`_canary.same_tree` 改按原始字节比对。** 旧写法 `text=True` + `encode('utf-8')` 让结论取决于
+  本机编码：Windows 中文机器解 GBK 抛 `UnicodeDecodeError`、异常被吞 ⇒ 报「跑的是另一棵树」。
+  同时修掉 `assert_ours` 里那条**永远走不到**的「不可达」分支（所以服务没起来时一直报错方向）。
+- **`_facts._gen_scan_files` 改用传进来的 `root`。** 原来用 `__file__` 推真仓根 ⇒
+  `check_claims(tmp, …)` 在临时树上跑时，声明从 tmp 读、扫描面却是真仓。`facts-gate` 的 S5
+  自检因此**一直是碰巧通过**（样本文件名恰好与真仓同名）。
+- **`a11y.py` 的 `<button> 无可读文本` 终于真的被判了。** 文档第 10 行写着 WCAG 4.1.2，
+  而 `_btn_needs_label` / `_btn_text` / `_text_depth` 三处状态只写不读，`finish()` 从不报告。
+  这不是假绿，是**空转**。现在认 aria-label / 可见文本 / 内部 `<img alt>` 三个来源。
+- **`ai-layer-gate` 的 ①′ 反向控制改为真调生产校验器。** 旧版自己重写了一遍白名单检查来测自己，
+  且只查顶层键（生产函数是递归的）。元验证：把生产函数换成"永远通过"，旧 ①′ 照样报绿。
+- **`ai-surface-budget-gate.evaluate` 的 `overs` 不再是死字段。** 原来初始化后从未填充、
+  原样返回空列表，而 `main()` 另排一遍把报表做得"看起来对"。现在它有定义（降序分账）并被自检覆盖。
+- **`a11y-ax.stableTranscript` 的稳定键补上 `states`、去掉从来不存在的 `nodeId`。**
+  旧键对勾选/展开状态完全无感 ⇒ `--update` 可能把**中间态**录成基线，之后每次真跑都红。
+
+新增两道反向控制门禁（`css-parse-rev` / `a11y-rev`），并把「元反向」写进自检：
+把实现换回修复前的版本，对应样本**必须变红** —— 否则"修好了"只是一句口号。
+
+### Changed — CI 治理（WP0）
+
+- **`ws` 8.22.0 → 8.23.1**，消除 GHSA-37g9-w4hg-h9qr（DoS）；`npm audit` 从 1 high 降到 0。
+- **CI 运行时统一到 Node 22**（quick / contract / browsers 三处原为 20）。本地是 22、CI 跑 20
+  等于两套运行时，同一份代码可能一边绿一边红，且红的原因看起来像代码问题。
+  `package.json` 的 `engines` 仍是 `>=18`（不提高对消费者的要求），**18/20 不在 CI 覆盖内**是已知缺口。
+- **`record-baseline` 的 `inputs.dir` 不再拼进 shell 源码**：`type: choice` 锁值域（UI 层）
+  + `env:` 传参（shell 层），两层都要 —— 只做第一层，API 调用方仍可绕过。
+  `workflow-gate.js` 增加第 ⑥ 条静态判据扫这类写法（先剥 shell 注释再判，否则说明文字会被判红）。
+- **`gate.yml` 消除双派发**：`release-qualify` 加 `if: github.event_name == 'push'`，
+  收回多余的 `actions: write`，删掉「基线过期自动重录」步骤；三处 checkout 补
+  `persist-credentials: false`（默认会把 `GITHUB_TOKEN` 留在 `.git/config`，之后跑的脚本都能读到）。
+- **静态服务基址收敛到一处**，统一为 `AGENTCSS_BASE_URL`（回退 `BASE`，再回退本机默认）。
+  此前同一条默认值在 10 个文件里各写一遍，android-bench 更是常量、连环境变量都改不动。
+
+### Changed — Linux 视觉基线重录（含此前缺失的 alert 页）
+
+- 旧 Linux 基线缺 `02-primitives_alert.png`，而「截了但没有基线」在 `shot-baseline` 里是**判红**的
+  ⇒ Linux 视觉门禁自 alert 组件加入起一直红着，只是本机（win32 套）看不见。
+  已按 `record-baseline` 重录：三套 50 / 50 / 16 与 win32 对齐。
+- 尺寸漂移的定性见 `docs/CI-COMPONENT-TRIAGE.md`（11-28/11-29 那一格）：**不是字体包版本漂移**
+  （5 次 run 的字体版本完全相同，早已排除），而是**基线那一次捕获本身是离群值** ——
+  现在共 6 次独立捕获一致为 6266，只有基线那一次是 6288。
+
+---
 
 ## [0.28.1] - 2026-11-23
 
