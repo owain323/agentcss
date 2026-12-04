@@ -71,6 +71,12 @@ CASES = [
     ('leak-scan.py', '02-primitives/switch/README.md',
      '\n用法见 ${REPO}/docs\n',
      '未替换的占位符'),
+    # ⭐ 2026-12（WP0-R1）：`${}` 在代码里是变量展开，不是占位符。
+    #    反例必须真的跑一遍 —— 否则"收紧适用范围"和"把判据删掉"看不出区别。
+    #    样本取自真实写法：workflow 的 run: 块里从环境变量读凭证。
+    ('leak-scan.py', '.github/workflows/gate.yml',
+     '\n          echo "password=${GH_TOKEN}"\n',
+     'shell 变量展开（应**不**被抓）'),
     # ⭐ 2026-10-31：工具目录（05-audit/）从"整目录豁免"改成"只豁免通用词"。
     #    正例：假代号混进工具文件必须被抓 —— 否则真实代号又能在盲区里躺着。
     ('leak-scan.py', '05-audit/css-imports.py',
