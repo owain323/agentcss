@@ -653,6 +653,10 @@ run "lifecycle"  node 05-audit/lifecycle-gate.js
 # CI 工作流配置：**真 YAML 解析**（不是正则）—— timeout-minutes 必须是整数、
 #   run 引用的脚本必须存在、每个 job 必须装依赖
 run "workflow"   node 05-audit/workflow-gate.js
+# 基线录制的「选项 → 实参」契约：对 workflow_dispatch 的**每一个**选项，
+#   把映射出来的参数喂回 shot-baseline.py --list，由被调用方自己判。
+#   （workflow-gate 只看 YAML 形状，看不出 `--dir light` 会被 CLI 拒绝。）
+run "baseline-set" node 05-audit/baseline-set-gate.js
 # 浏览器引擎矩阵：跑起来的引擎之间 UA 必须**两两不同**（不许"三个作业跑同一个浏览器"）
 run "engine"     node 05-audit/engine-gate.js
 # 规范三层分离：Invariant 层不许被 Contract / Guidance 污染

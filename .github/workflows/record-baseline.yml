@@ -105,26 +105,19 @@ jobs:
         #    字符串字面量，`[ "$DIR" = "all" ]` 只做比较、不做求值。
         #    type: choice 是第一层，这里是第二层 —— 两层都要，因为 API 调用
         #    方可以绕过 UI 直接提交 inputs。
+        #
+        # 🔴 2026-12（WP0-R4）：参数映射搬进 05-audit/baseline-set.py。
+        #    原来这里写 `else … --update --dir "$DIR"`，而 shot-baseline.py 的
+        #    `--dir` 只接受 ltr / rtl ⇒ 手动选 light / dark 必然退出码 2。
+        #    默认走 all，所以 CI 一直绿 —— **绿只证明了默认分支**。
+        #    现在映射只有一份，且 baseline-set-gate.js 会对每个选项跑一次
+        #    `shot-baseline.py <args> --list`，用 CLI 自己的校验判。
         env:
-          DIR: ${{ github.event.inputs.dir }}
+          SET: ${{ github.event.inputs.dir }}
         run: |
           set -euo pipefail
-          if [ "$DIR" = "all" ]; then
-            python3 05-audit/shot-baseline.py --update
-            # 🔴 0.27.23（print 基线平台分集）：print 基线也**按平台各存一套**——
-            #    文字度量随平台字体而变，win32 录的 run 数在 Linux 上比对是假红。
-            #    ⇒ Linux runner 上一并录 print 基线（与视觉基线同次提交），
-            #      print-gate 按平台取文件，两边的判据都跑真的。
-            #    ⚠️ 服务用 PID 跟踪并 kill——工作流门禁会核对 run 里引用的脚本
-            #       路径（裸 `http-serve.py` 会被当成不存在的引用判红）。
-            python3 05-audit/http-serve.py 8000 > /dev/null 2>&1 &
-            SRV=$!
-            sleep 2
-            node 05-audit/print-gate.js --update
-            kill "$SRV" 2>/dev/null || true
-          else
-            python3 05-audit/shot-baseline.py --update --dir "$DIR"
-          fi
+          # 值域校验（非法值退出 2）与参数映射都在脚本里，shell 不参与拼参数。
+          python3 05-audit/baseline-set.py run "$SET"
 
       # 🔴 不用 artifact：artifact 走 objects.githubusercontent.com，
       #    在受限网络下**下载 0 字节卡住**（实测 10 分钟零进展）。
