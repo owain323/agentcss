@@ -38,6 +38,9 @@
 #    缺陷）。矩阵建成后（run 44945009886 六 job 全 success）把它接成门槛：
 #    **没有该提交上的全绿 dispatch run 就不许发布**。打 tag 前跑一次，
 #    release.yml 的发布前守门步也会再验一遍。
+#    ⚠️ 那个 run 是 6 个 job（当时 release-qualify 还没加 `if:`）。WP0-C3 之后
+#       dispatch 只实跑 5 个（release-qualify 仅在 push 事件运行）—— 历史数字
+#       不改写，当前行为见 do_preflight 里的提示。
 # ============================================================================
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
@@ -213,7 +216,10 @@ do_preflight() {
     absent)
       log "  ⇒ 发版门槛未过：该提交（${sha:0:12}）上没有 gate.yml dispatch run"
       log "    先跑：gh workflow run gate.yml --ref master"
-      log "    等它全绿（六 job success）再打 tag / 重跑发布"
+      # 🔴 2026-12（WP0-R7）：dispatch 时 `release-qualify` 按 `if:` 跳过
+      #    （它只在 push 事件跑），实际执行的是另外**五个** job。
+      #    原文写"六 job success"，与真实工作流不符 —— 照着数会以为少了一个。
+      log "    等它全绿（dispatch 实跑 5 个 job；release-qualify 按条件跳过）再打 tag / 重跑发布"
       log "    ——「发得出去 ≠ 矩阵绿」这个空隙，就是 0.27.23 带伤上线的入口"
       exit 1
       ;;

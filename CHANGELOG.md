@@ -18,7 +18,37 @@
 
 ## [Unreleased]
 
+### Fixed — 复审发现的 6 处「判据在该红时不红」
+
+- **`ai add` / `ai upgrade` 会静默覆盖你改过的 `index.css` / `index.js`**：
+  锁文件（schema 2）现在也记录生成物的 sha256；被改过就默认拒绝，`--force` 才覆盖。
+  旧锁（schema 1）用「锁里的文件清单重建」判断，不会让 0.28.2 的用户误撞冲突。
+- **`strip_media` 不识别字符串**：`content: "@media print {"` 会让它删掉文件后半截
+  （实测 59 字节）；`content: "/*"` 会让真正的 `@media print` 删不掉（纸面墨阶重新
+  混进屏幕对比度）。现在注释与字符串一起遮蔽 —— 104 个真实 CSS 上新旧输出逐字节相同。
+- **`a11y` 把空白 `aria-label` 与死引用当成名字**：`aria-label=" "` 与
+  `aria-labelledby="不存在的id"` 不再算可访问名；`aria-hidden` 子树里的文字也不算。
+  仍然不是完整的 Accessible Name 计算 —— 运行时权威是 AX 树。
+- **`record-baseline` 的 light / dark 选项必然失败**：`--dir` 只接受 ltr/rtl，
+  这两个手动入口一直退出码 2（默认走 all，所以 CI 一直绿）。映射收敛到
+  `05-audit/baseline-set.py`，并新增门禁对每个选项跑一次 `--list` 验参数契约。
+- **`leak-scan` 把 shell 的变量展开判成未替换占位符**：占位符判据不再对代码文件
+  （.js / .ts / .sh / .yml …）生效，散文与模板照旧 —— 正例仍然必须红。
+- **`ai add --to` 里的符号链接能把文件写到目录之外**：现在对每个目标父目录做
+  realpath 包含性检查，命中即拒绝（退出码 2）。
+
+### Security — CI 凭据不再落盘
+
+- `record-baseline` 的 checkout 加 `persist-credentials: false`，工作流级权限降到
+  `contents: read`（write 只给那一个 job）；写权限 token 只在推送步以 env 出现，
+  用临时 `credential.helper`，用完立刻拆除并**断言** `.git/config` 已清空。
+
 ## [0.28.2] - 2026-12-04
+
+> ⚠️ **版本策略例外（已记账）**：按本文件的约定，新增组件 / 新增能力属于**次版本**，
+> 而 0.28.2 同时带了 `alert`、`ai add` / `ai upgrade`、框架接入文档。
+> 已经发布，不回滚、不改写历史；**下一次带新能力的发布用 0.29.0**，
+> 不再把这条约定模糊掉。
 
 ### Added — `alert`（页内提示条）
 
