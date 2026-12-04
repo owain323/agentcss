@@ -38,11 +38,27 @@ def load_budget():
 
 
 def evaluate(sizes, cap):
-    """纯函数：{path: bytes} 与上限 → (ok, 排序增量, 总量)。供 main 与 --selftest 共用。"""
+    """纯函数：{path: bytes} 与上限 → (ok, 超预算时的分账, 总量)。供 main 与 --selftest 共用。
+
+    🔴 2026-12（WP0-C5g）：`overs` 原来是 `overs = []` 初始化后**从未填充**，
+       原样返回空列表；紧跟着还有一句 `if total > cap: pass  # 交给调用方出账`。
+       而 main() 里另有一段 `sorted(sizes, key=-sizes[k])` 自己重新排了一遍 ——
+       所以**报表看起来是对的**，谁也没发现这个返回值是死的。
+       一个"永远返回空列表"的字段，和一个永远返回 true 的函数没有区别：
+       谁要是信它，就会得到"没有文件超预算"的结论。
+
+       现在它有明确定义：超预算时 = 按字节数**降序**的 (rel, bytes) 列表，
+       未超时 = 空列表。这样"超没超"和"谁占得多"由同一处产出，
+       main() 不再自己排第二遍（E31：同一判定写两遍，迟早漂移）。
+
+       ⚠️ 原文 docstring 写的是"与上次基线对比的增量排序"——
+       账本里根本没有 per-file 基线（只有总上限 + bumpLog），算不出增量。
+       那个词已经删掉：写着会让人以为有。
+    """
     total = sum(sizes.values())
     overs = []
     if total > cap:
-        pass  # 交给调用方出账
+        overs = sorted(sizes.items(), key=lambda kv: -kv[1])
     return (total <= cap, overs, total)
 
 
@@ -66,12 +82,14 @@ def main():
         print('  [FAIL] 契约面文件不存在：%s' % ', '.join(missing))
         return 1
     total = sum(sizes.values())
-    if total > cap:
+    ok, overs, total = evaluate(sizes, cap)
+    if not ok:
         print('  [FAIL] AI 契约面 %d 字节 > 预算 %d 字节（超出 %d）' % (total, cap, total - cap))
         print('  两条出路：① 精简契约文案（components.json 的说明字段是大头）；')
         print('           ② 确要扩面，改 ai-surface-budget.json 的 budgetBytes 并在 bumpLog 记一行带理由的账。')
-        for k in sorted(sizes, key=lambda k: -sizes[k]):
-            print('       %8d  %s' % (sizes[k], k))
+        # 分账直接用 evaluate() 的产出，不在这里另排一遍
+        for k, n in overs:
+            print('       %8d  %s' % (n, k))
         return 1
     print('  [OK  ] AI 契约面 %d / %d 字节（余量 %d）' % (total, cap, cap - total))
     return 0
@@ -96,11 +114,36 @@ def selftest():
     if not r3[0]:
         print('  [FAIL] 自检：恰好等于上限必须绿（≤）')
         bad += 1
+    # 🔴 2026-12（WP0-C5g）：`overs` 必须真的被填过。
+    #    只断言 ok 的布尔值不够 —— 那个字段曾经"永远返回空列表"，
+    #    而三条边界用例全绿：因为没人问过它。
+    if r1[1]:
+        print('  [FAIL] 自检：未超预算时 overs 必须为空，实得 %r' % (r1[1],))
+        bad += 1
+    if r3[1]:
+        print('  [FAIL] 自检：恰好等于上限时 overs 必须为空，实得 %r' % (r3[1],))
+        bad += 1
+    if not r2[1]:
+        print('  [FAIL] 自检：超预算时 overs 不许为空（这就是原来的死字段）')
+        bad += 1
+    else:
+        got = [n for _, n in r2[1]]
+        if got != sorted(got, reverse=True):
+            print('  [FAIL] 自检：overs 必须按字节数降序，实得 %r' % (got,))
+            bad += 1
+        if len(r2[1]) != len(over_case):
+            print('  [FAIL] 自检：overs 必须覆盖全部文件（%d != %d）'
+                  % (len(r2[1]), len(over_case)))
+            bad += 1
+        if sum(got) != r2[2]:
+            print('  [FAIL] 自检：overs 各项之和必须等于总量（%d != %d）'
+                  % (sum(got), r2[2]))
+            bad += 1
     b = load_budget()
     if 'bumpLog' not in b or not b['bumpLog']:
         print('  [FAIL] 自检：bumpLog 缺失 —— 调预算必须留看得见的账')
         bad += 1
-    print('  [OK  ] ai-surface-budget 自检（三态边界 + bumpLog 结构）' if not bad
+    print('  [OK  ] ai-surface-budget 自检（三态边界 + overs 分账 + bumpLog 结构）' if not bad
           else '  [FAIL] 自检 %d 项' % bad)
     return 1 if bad else 0
 
