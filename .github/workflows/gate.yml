@@ -89,7 +89,7 @@ jobs:
       #    会 dispatch 两次 record-baseline，第二次靠 cancel-in-progress
       #    取消第一次 ⇒ 第一次白跑一轮。权限跟着职责一起收。
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # 🔴 0.27.21：release-gate 的 tag 锚点判据要完整 tag 对象——
           #    浅克隆下「v0.27.21 没有被取下来 ⇒ 无法判断 tag 是否存在」
@@ -97,7 +97,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
       - name: 装 CI 字体（与 release.yml 同一个脚本）
@@ -138,7 +138,7 @@ jobs:
       #    record-baseline；不持有 contents:write。
       actions: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # 🔴 fetch-depth: 0 + fetch-tags —— release 门禁要核 "版本有没有 tag 锚点"。
           #    默认 depth=1 时 tag 指向的是祖先提交，**根本不会被抓下来**，
@@ -152,7 +152,7 @@ jobs:
           #    这三个 job 都不需要 push，一律关掉。
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           # 🔴 2026-12（WP0-C1）：与 release.yml / record-baseline.yml 统一到 22。
           #   本地实测在 22.22.2，而这里跑 20 ⇒ 两套运行时，同一份代码可能
@@ -305,7 +305,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # 🔴 fetch-depth: 0 + fetch-tags —— release 门禁要核 "版本有没有 tag 锚点"。
           #    默认 depth=1 时 tag 指向的是祖先提交，**根本不会被抓下来**，
@@ -319,7 +319,7 @@ jobs:
           #    这三个 job 都不需要 push，一律关掉。
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
 
@@ -366,7 +366,7 @@ jobs:
           - name: firefox
             engine: firefox
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # 🔴 fetch-depth: 0 + fetch-tags —— release 门禁要核 "版本有没有 tag 锚点"。
           #    默认 depth=1 时 tag 指向的是祖先提交，**根本不会被抓下来**，
@@ -380,7 +380,7 @@ jobs:
           #    这三个 job 都不需要 push，一律关掉。
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
 
