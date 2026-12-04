@@ -19,6 +19,11 @@ a11y.py — 无障碍静态门禁
    - `<button>` 里只有 `<svg><title>…</title></svg>` 的图标按钮：
      本门禁认 aria-label / 可见文本 / 内部 `<img alt>`，**不认 svg title**
      ⇒ 会报成"没有可读文本"。这类按钮请补 aria-label（那本来也更稳）。
+   - **不是完整的 Accessible Name 计算**。本门禁只判"名字的来源在不在"：
+     `aria-label` 去空白后非空、`aria-labelledby` 至少指向一个真实存在的 id、
+     可见文字不在 `aria-hidden` 子树里。它**不计算**被引用元素的文本内容，
+     也不模拟 `role="presentation"` / 伪元素 content / 影子 DOM。
+     ⇒ 运行时权威是 `a11y-ax.js`（读真实 AX 树）。两者结论冲突时以它为准。
    🔴🔴 **JS 动态生成的内容扫不到** —— 本门禁只解析静态 HTML。
       实测踩过：states demo 里四个状态的标题是 JS 生成的 <h3>，
       静态扫不到 → 门禁放行；但运行时它们确实造成了 h1 → h3 跳级。
@@ -49,6 +54,21 @@ FORM_TAGS = ('input', 'select', 'textarea')
 SKIP_INPUT_TYPES = ('hidden', 'submit', 'button', 'reset', 'image')
 # 这些元素必须有 alt
 IMG_TAGS = ('img',)
+# 空元素：没有结束标签，不能进 aria-hidden 的标签栈（否则栈永远不弹）
+VOID_TAGS = ('area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+             'link', 'meta', 'param', 'source', 'track', 'wbr')
+
+
+def _btn_msg(fr, dead_refs):
+    """button-name 的报错文案。把"为什么没有名字"说清楚 ——
+    `aria-labelledby` 指向不存在的 id，与"根本没写"是两种不同的错法。"""
+    if dead_refs:
+        why = 'aria-labelledby 指向的 id 不存在（%s）' % ' '.join(dead_refs)
+    else:
+        why = '没有可读文本、也没有 aria-label'
+    tail = '' if fr['closed'] else '，且到文件结尾都没闭合'
+    return ('<button> %s（WCAG 4.1.2）%s。修法：写可见文字、加 aria-label，'
+            '或给内部 <img> 一个 alt' % (why, tail))
 
 
 class Checker(HTMLParser):
@@ -68,8 +88,22 @@ class Checker(HTMLParser):
         #    把它们读出来判过。`finish()` 里也从来没有报告过空 button，
         #    而本文件的文档第 10 行写着「3. <button> 无可读文本 WCAG 4.1.2」。
         #    ⇒ 文档说查了、代码没查，比不查更危险（你会以为有人在看）。
-        #    帧结构：{'line': 起始行, 'named': 是否已获得可访问名}
+        #    帧结构：{'line','named','refs','hidden','closed'}
+        #
+        # 🔴 2026-12（WP0-R5）：名称判定不能只看"属性在不在"
+        #   · `aria-label=" "` 原来是 `bool(" ")` ⇒ True，空白被当成名字；
+        #   · `aria-labelledby="missing-id"` 原来只要属性出现就算有名字，
+        #     哪怕被引用的节点根本不存在。
+        #   两者都会让"空按钮"这条判据**在该红时不红**，而报告照样绿。
+        #   ⇒ aria-label 必须 strip 后非空；aria-labelledby 必须至少解析到一个
+        #     真实存在的 id。后者要等全文解析完才能判（id 可能在按钮之后），
+        #     所以带 refs 的帧**推迟到 finish() 结算**。
+        #   ⚠️ 这不等于完整的 Accessible Name 计算：被引用元素的文本内容、
+        #     aria-hidden 祖先、role=presentation 等仍不模拟 ——
+        #     运行时权威是 a11y-ax.js 读真实 AX 树。本文件只是静态启发式。
         self._btn_stack = []
+        self._btn_deferred = []     # 等 finish() 解析 aria-labelledby 的帧
+        self._hidden_tags = []      # 进入 aria-hidden="true" 子树的标签名
 
     # -------------------------------------------------------------- helpers
     def _line(self):
@@ -86,6 +120,9 @@ class Checker(HTMLParser):
     def handle_starttag(self, tag, attrs):
         a = self._attrs(attrs)
         line = self._line()
+        # aria-hidden 子树里的文字对辅助技术不可见 ⇒ 不能算可访问名。
+        if a.get('aria-hidden', '').lower() == 'true' and tag not in VOID_TAGS:
+            self._hidden_tags.append(tag)
         if a.get('id'):
             self.ids.add(a['id'])
 
@@ -108,14 +145,19 @@ class Checker(HTMLParser):
                           '<img src="%s"> 缺 alt 属性（WCAG 1.1.1）。'
                           '装饰图要显式写 alt=""，不要省略' % a.get('src', '?')[:40])
             # 图标按钮：`<button><img alt="删除"></button>` 的可访问名来自 alt
-            if self._btn_stack and a.get('alt', '').strip():
+            if (self._btn_stack and not self._hidden_tags
+                    and a.get('alt', '').strip()):
                 self._btn_stack[-1]['named'] = True
 
         elif tag == 'button':
             self._btn_stack.append({
                 'line': line,
-                # aria-label / aria-labelledby 直接给出可访问名
-                'named': bool(a.get('aria-label') or a.get('aria-labelledby')),
+                # 🔴 必须 strip：`aria-label=" "` 不是名字（WP0-R5）
+                'named': bool(a.get('aria-label', '').strip()),
+                # 🔴 aria-labelledby 要等全文解析完再解析（id 可能在按钮之后）
+                'refs': (a.get('aria-labelledby') or '').split(),
+                'hidden': bool(self._hidden_tags),
+                'closed': False,
             })
 
         elif re.match(r'h[1-6]$', tag):
@@ -131,16 +173,36 @@ class Checker(HTMLParser):
             #    现在改成出栈时结算。
             if self._btn_stack:
                 fr = self._btn_stack.pop()
-                if not fr['named']:
-                    self.problems.append((
-                        HIGH, 'button-name', fr['line'],
-                        '<button> 没有可读文本、也没有 aria-label（WCAG 4.1.2）。'
-                        '修法：写可见文字、加 aria-label，或给内部 <img> 一个 alt'))
+                fr['closed'] = True
+                self._settle_btn(fr)
+        # aria-hidden 子树出栈（只在标签名对得上时弹，容忍畸形嵌套）
+        if self._hidden_tags and self._hidden_tags[-1] == tag:
+            self._hidden_tags.pop()
 
     def handle_data(self, data):
-        # button 内的可见文本（含内部 <span> 等）都算可访问名
-        if self._btn_stack and data.strip():
+        # button 内的可见文本（含内部 <span> 等）都算可访问名；
+        # aria-hidden 子树里的文字不算（它压根不会被念出来）。
+        if self._btn_stack and not self._hidden_tags and data.strip():
             self._btn_stack[-1]['named'] = True
+
+    # -------------------------------------------------------- button 结算
+    def _settle_btn(self, fr):
+        """结算一个 button 帧。带 aria-labelledby 的**推迟**到 finish()。"""
+        if fr['named'] or fr['hidden']:
+            return
+        if fr['refs']:
+            self._btn_deferred.append(fr)
+            return
+        self.problems.append((HIGH, 'button-name', fr['line'], _btn_msg(fr, None)))
+
+    def _settle_deferred(self):
+        """finish() 里结算：aria-labelledby 至少指向一个真实存在的 id 才算有名字。"""
+        for fr in self._btn_deferred:
+            if any(r in self.ids for r in fr['refs']):
+                continue
+            self.problems.append((HIGH, 'button-name', fr['line'],
+                                  _btn_msg(fr, fr['refs'])))
+        self._btn_deferred = []
 
     # -------------------------------------------------------------- 检查
     def _check_form(self, tag, a):
@@ -179,12 +241,10 @@ class Checker(HTMLParser):
         # 未闭合的 <button>：解析到结尾还留在栈里，一样要结算 ——
         # 不能因为"没见到 </button>"就把它放过（截断的 HTML 也是真页面）。
         for fr in self._btn_stack:
-            if not fr['named']:
-                self.problems.append((
-                    HIGH, 'button-name', fr['line'],
-                    '<button> 没有可读文本、也没有 aria-label（WCAG 4.1.2），'
-                    '且到文件结尾都没闭合'))
+            self._settle_btn(fr)
         self._btn_stack = []
+        # aria-labelledby 的解析要等全文扫完（id 可能在按钮之后）
+        self._settle_deferred()
 
         # 标题层级
         if self.headings:
@@ -250,7 +310,18 @@ def _selftest():
         ('只有空白',                   '<button>   \n </button>', True),
         ('有文字',                     '<button>保存</button>', False),
         ('aria-label',                '<button aria-label="关闭"></button>', False),
-        ('aria-labelledby',           '<button aria-labelledby="x"></button>', False),
+        # 🔴 WP0-R5：下面三条原来都**被当成有名字**，这是判据的漏洞
+        ('aria-label 只有空格',        '<button aria-label="  "></button>', True),
+        ('aria-labelledby 指向不存在的 id',
+         '<button aria-labelledby="nope"></button>', True),
+        ('只有 aria-hidden 文字',      '<button><span aria-hidden="true">×</span></button>', True),
+        # 正例：labelledby 解析得到（id 在按钮**之后**也要能解析）
+        ('aria-labelledby 指向真实 id',
+         '<button aria-labelledby="x"></button><span id="x">关闭</span>', False),
+        ('labelledby 多个 id，命中一个',
+         '<button aria-labelledby="nope y"></button><i id="y">关闭</i>', False),
+        # 整只按钮 aria-hidden：AT 根本看不到它，不该要求名字
+        ('button 本身 aria-hidden',    '<button aria-hidden="true"></button>', False),
         ('文字在 span 里',             '<button><span>保存</span></button>', False),
         ('图标按钮 img alt',           '<button><img src="a.png" alt="删除"></button>', False),
         ('图标按钮 img 空 alt',        '<button><img src="a.png" alt=""></button>', True),
@@ -306,6 +377,35 @@ def _selftest():
             print('  [FAIL] 元反向：旧行为下空 button 仍然被报 ⇒ 样本逼不出 bug')
         else:
             print('  [OK  ] 元反向：旧行为下空 button 确实漏报')
+
+        # 元反向 ②：把"名称判定"换回 0.28.2 的写法（属性在就算有名字），
+        #   `aria-label=" "` 与死引用必须变**不报** —— 否则新增的那三条样本
+        #   逼不出这个 bug，"收紧了"只是一句口号。
+        orig_start = Checker.handle_starttag
+
+        def legacy_start(self, tag, attrs):
+            orig_start(self, tag, attrs)
+            if tag == 'button' and self._btn_stack:
+                a = self._attrs(attrs)
+                fr = self._btn_stack[-1]
+                fr['named'] = bool(a.get('aria-label') or a.get('aria-labelledby'))
+                fr['refs'] = []
+
+        try:
+            Checker.handle_starttag = legacy_start
+            old_says_ok = []
+            for name in ('aria-label 只有空格', 'aria-labelledby 指向不存在的 id'):
+                body = dict((n, b) for n, b, _ in CASES)[name]
+                if not any(rule == 'button-name' for _, rule, _, _ in scan(body)):
+                    old_says_ok.append(name)
+        finally:
+            Checker.handle_starttag = orig_start
+        if len(old_says_ok) == 2:
+            print('  [OK  ] 元反向：旧名称判定下，空白 aria-label 与死引用都漏报')
+        else:
+            bad += 1
+            print('  [FAIL] 元反向：旧名称判定下只漏报了 %d/2 条 ⇒ 样本逼不出 bug'
+                  % len(old_says_ok))
     finally:
         import shutil
         shutil.rmtree(tmp, ignore_errors=True)
