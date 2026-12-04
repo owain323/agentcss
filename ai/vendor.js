@@ -211,6 +211,50 @@ function generatedHashes(idx) {
   return out;
 }
 
+/* ---------------------------------------------------------------- 路径边界 */
+/**
+ * p 的真实路径；p 不存在时，取**最近的存在祖先**做 realpath 再把剩余段拼回去。
+ * （`--to` 指向一个还没建的目录是正常用法，不能因为 realpath 失败就放行。）
+ */
+function realpathLoose(p) {
+  var cur = path.resolve(p);
+  var rest = [];
+  while (!fs.existsSync(cur)) {
+    var parent = path.dirname(cur);
+    if (parent === cur) break;
+    rest.unshift(path.basename(cur));
+    cur = parent;
+  }
+  var base;
+  try { base = fs.realpathSync(cur); } catch (e) { base = cur; }
+  return rest.length ? path.join.apply(path, [base].concat(rest)) : base;
+}
+
+/** Windows 路径大小写不敏感；比较前统一小写，避免同一目录被判成"在外面"。 */
+function norm(p) {
+  return process.platform === 'win32' ? p.toLowerCase() : p;
+}
+
+/**
+ * 🔴 2026-12（WP0-R6）：写入不许逃出 --to 目录。
+ * 如果 `--to/02-primitives` 是一个指向 `/etc`（或任意外部位置）的符号链接，
+ * `path.join(dir, rel)` 看起来仍在 dir 里，实际写到了外面 —— 而 `--to` 是
+ * 使用者指定的目录，工具没有理由往它之外写一个字节。
+ * ⇒ 对每个目标文件的**父目录**做真实路径包含性检查（不是字符串前缀）。
+ * 返回 { dir, bad:[…] }；bad 非空 ⇒ 调用方必须在写任何字节之前拒绝。
+ */
+function checkContainment(dir, rels) {
+  var realDir = norm(realpathLoose(dir));
+  var bad = [];
+  rels.forEach(function (rel) {
+    var realParent = norm(realpathLoose(path.dirname(path.join(dir, rel))));
+    if (realParent !== realDir && realParent.indexOf(realDir + path.sep) !== 0) {
+      bad.push(rel + ' → ' + realParent);
+    }
+  });
+  return { dir: realDir, bad: bad };
+}
+
 /**
  * 判断每个文件该怎么办。state ∈
  *   new        目标里没有
@@ -295,6 +339,15 @@ function add(ids, opts) {
      这种没人能解释的状态。 */
   var idx = opts.noIndex ? null : indexFiles(r.files);
   var gplan = idx ? classifyGenerated(dir, idx, lock) : [];
+  /* 🔴 写入边界：目标里若有指向外部的符号链接，一个字节都不许写（WP0-R6） */
+  var guard = checkContainment(dir, r.files.concat(idx ? Object.keys(idx) : []));
+  if (guard.bad.length) {
+    return {
+      ok: false, kind: 'usage',
+      message: '目标目录里有指向外部的符号链接，拒绝写入（工具不往 --to 之外写文件）：'
+        + guard.bad.join('；') + '。请把链接换成真实目录，或换一个 --to。'
+    };
+  }
   var conflicts = plan.filter(function (p) { return p.state === 'modified'; })
     .concat(gplan.filter(function (p) { return p.state === 'modified'; }));
   var blocked = conflicts.length > 0 && !opts.force;
@@ -392,6 +445,15 @@ function upgrade(dirArg, opts) {
 
   function count(s) { return states.filter(function (x) { return x.state === s; }).length; }
   var idx = opts.noIndex ? null : indexFiles(r.files);
+  /* 与 add 同一条边界（WP0-R6）：--apply 也不许写到 --to 之外 */
+  var guard = checkContainment(dir, r.files.concat(idx ? Object.keys(idx) : []));
+  if (guard.bad.length) {
+    return {
+      ok: false, kind: 'usage',
+      message: '目标目录里有指向外部的符号链接，拒绝写入（工具不往 --to 之外写文件）：'
+        + guard.bad.join('；') + '。请把链接换成真实目录，或换一个 --to。'
+    };
+  }
   var gstates = idx ? classifyGenerated(dir, idx, lock) : [];
   var summary = {
     current: count('current'), outdated: count('outdated'), modified: count('modified'),

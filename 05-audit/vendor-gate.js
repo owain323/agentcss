@@ -227,6 +227,35 @@ function fresh() { return path.join(TMP, 'd' + (++n)); }
   expect(dry.status === 0 && dj && dj.dryRun === true && dj.requested.join() === 'nav' && !fs.existsSync(D),
     '⑦ --dry-run 在前也不吞位置参数；一个字节都不写（目录都没建）', dry.stdout + dry.stderr);
 
+  /* ⑥′ 写入边界：--to 里的符号链接不许把文件写到外面（WP0-R6）
+   *    --to 是使用者指定的目录，工具没有理由往它之外写一个字节。
+   *    没有这一条时，`path.join(dir, rel)` 看起来仍在 dir 里，实际写到了链接指向处。 */
+  const E1 = fresh();
+  const E2 = fresh();
+  fs.mkdirSync(E1, { recursive: true });
+  fs.mkdirSync(E2, { recursive: true });
+  const outside = E1 + '-outside';
+  fs.mkdirSync(outside, { recursive: true });
+  let linkMade = true;
+  try {
+    fs.symlinkSync(outside, path.join(E1, '02-primitives'),
+      process.platform === 'win32' ? 'junction' : 'dir');
+  } catch (e) { linkMade = false; }
+  if (!linkMade) {
+    console.log('  [SKIP] ⑥′ 本机不允许建符号链接（需开发者模式/权限），写入边界判据未执行');
+  } else {
+    const esc = run(['add', 'button', '--to', E1, '--json']);
+    expect(esc.status === 2 && !fs.existsSync(path.join(outside, 'button', 'button.css')),
+      '⑥′ --to 下 02-primitives 指向外部 ⇒ 退出码 2，外部目录里一个字节都没有',
+      esc.stdout + esc.stderr);
+    /* 反向控制：同样的命令、换成真实目录必须成功 ——
+       证明上面拒绝的原因是**链接**，不是这条命令本来就坏。 */
+    const okr = run(['add', 'button', '--to', E2, '--json']);
+    expect(okr.status === 0 && fs.existsSync(path.join(E2, '02-primitives/button/button.css')),
+      '⑥′ 反向控制：同样命令换成真实目录 ⇒ 成功（拒绝的原因确实是链接）',
+      okr.stdout + okr.stderr);
+  }
+
   try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 3 }); } catch (e) { /* 交给系统 */ }
   console.log('\n  ' + passes + ' 项通过 · ' + fails + ' 项失败\n');
   process.exit(fails ? 1 : 0);
