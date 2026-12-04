@@ -18,6 +18,16 @@
 
 ## [Unreleased]
 
+### Docs — 发版顺序的记录订正（注释曾给出一个走不通的顺序）
+
+- `05-audit/release-run.sh` 原来写「等 dispatch 全绿再打 tag」。这句是错的：
+  `release-gate` 的 `[10] tag 锚点` 要求 tag 已存在，而 dispatch 的 `quick`
+  job 也跑 `[10]` ⇒ **打 tag 之前那次 dispatch 必然红**，preflight 永远拿不到
+  全绿。真实可执行的顺序已写进文件头 —— dispatch 拿矩阵证据 → 打 tag →
+  重跑 dispatch → 重跑 release；0.28.3 按此走通，全程未改任何判据。
+  彻底去掉这个环需要给 `check-all` 加「待发版」通道，而那是真实的放行口子
+  （bump 了不打 tag 就没人报警），需单独决策，本轮不做。
+
 ## [0.28.3] - 2026-12-04
 
 ### Fixed — 复审发现的 6 处「判据在该红时不红」

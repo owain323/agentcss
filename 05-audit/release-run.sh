@@ -41,6 +41,25 @@
 #    ⚠️ 那个 run 是 6 个 job（当时 release-qualify 还没加 `if:`）。WP0-C3 之后
 #       dispatch 只实跑 5 个（release-qualify 仅在 push 事件运行）—— 历史数字
 #       不改写，当前行为见 do_preflight 里的提示。
+#
+# 🔴 0.28.3 补记（WP0-R9）：「先全绿、后打 tag」这个顺序**走不通**，别再照着试。
+#    `release-gate.py` 的 `[10] tag 锚点` 要求 `v<VERSION>` 这个 tag 已存在，
+#    而 dispatch 的 `quick` job 也跑 `[10]` ⇒ 打 tag 之前那个 dispatch 必然红，
+#    preflight 也就必然拿不到"全绿"。三者构成一个环：
+#        [10] 要 tag  →  tag 要等全绿  →  全绿要 dispatch  →  dispatch 要 [10]
+#    实测证据（0.28.3）：候选提交上本机 MODE=full 272 道里唯一红的就是 [10]；
+#    该提交的 dispatch 里三引擎 + API 契约全绿、只有 quick 因 [10] 红。
+#    回看 0.28.2 也一样：那三条 run 的 run_attempt 全是 2（首跑红、重跑才绿）。
+#
+#    ⇒ 真实可执行的顺序（0.28.3 按此走通，全程未改任何判据）：
+#        ① 推送版本提交；确认唯一红的是 [10]（不是别的）
+#        ② dispatch 一次：拿三引擎 + API 契约的矩阵证据（quick 会因 [10] 红）
+#        ③ 打注解 tag（消息写 source-commit:<40 位>）并**只推这一个 tag**
+#        ④ 重跑 dispatch（gh run rerun <id> --failed）：[10] 现在能过 ⇒ 五个 job 全绿
+#        ⑤ 重跑 release：preflight 拿到全绿 ⇒ 发布
+#    ②③ 之间的失败 run 是**预期成本**，不是事故；判断"能不能发"只看 ④ 的结果。
+#    若想彻底去掉这个环，需要给 check-all 加"待发版"通道 —— 那是一条真实的
+#    放行口子（bump 了不打 tag 就没人报警），必须单独决策，不在本轮做。
 # ============================================================================
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
@@ -219,7 +238,11 @@ do_preflight() {
       # 🔴 2026-12（WP0-R7）：dispatch 时 `release-qualify` 按 `if:` 跳过
       #    （它只在 push 事件跑），实际执行的是另外**五个** job。
       #    原文写"六 job success"，与真实工作流不符 —— 照着数会以为少了一个。
-      log "    等它全绿（dispatch 实跑 5 个 job；release-qualify 按条件跳过）再打 tag / 重跑发布"
+      # 🔴 0.28.3（WP0-R9）：这里原来写"等它全绿再打 tag"，是错的 —— 打 tag 之前
+      #    那个 dispatch 必然红（[10] 要 tag）。真实顺序见文件头「0.28.3 补记」：
+      #    先 dispatch 拿矩阵证据 → 打 tag → 重跑 dispatch → 重跑 release。
+      log "    打 tag **之前**这次 dispatch 一定会因 [10] 红（它要 tag 已存在）—— 这是预期"
+      log "    正确顺序：dispatch（拿矩阵证据）→ 打 tag 并只推 tag → 重跑 dispatch → 重跑 release"
       log "    ——「发得出去 ≠ 矩阵绿」这个空隙，就是 0.27.23 带伤上线的入口"
       exit 1
       ;;
