@@ -340,6 +340,12 @@ try {
         （旧版只有 7/10 个命令支持，validate 完全没接）。
         判据是"能不能被 JSON.parse"——机器读不了，等于没有。 */
   var T = require('os').tmpdir();
+  /* 🔴 2026-12（WP0-R7）：唯一性不能用 process.pid。
+     Windows 会**快速复用 PID**：连续两次跑这道门禁，第二次可能拿到同一个 pid
+     ⇒ scaffold 撞上"文件已存在"（它按设计拒绝覆盖）⇒ 退出码 2 ⇒ 假红。
+     实测：同一个提交，手工单跑绿、提交钩子里红。
+     ⇒ 用 mkdtemp 拿一个真正唯一的目录，一次跑一个。 */
+  var TDIR = fs.mkdtempSync(path.join(T, 'fl-ai-json-'));
   var fDoc = path.join(T, 'fl-ai-json-doc.json');
   var fDoc2 = path.join(T, 'fl-ai-json-doc2.json');
   var fPat = path.join(T, 'fl-ai-json-patch.json');
@@ -363,13 +369,13 @@ try {
     ['profile', []], ['capabilities', []], ['pitfalls', ['--component=table']],
     ['icons', []],
     ['icon-check', []],
-    /* ⚠️ 文件名带 pid：`scaffold` 拒绝覆盖已存在的文件（防手滑），
-       固定文件名会让**第二次运行**起就红 —— 一道只在干净机器上绿的门禁，
+    /* ⚠️ 路径必须**每次唯一**：`scaffold` 拒绝覆盖已存在的文件（防手滑），
+       固定路径会让第二次运行起就红 —— 一道只在干净机器上绿的门禁，
        等于把"跑过一遍"变成失败原因。 */
-    ['scaffold', ['report/finance', '--out', path.join(T, 'fl-ai-scaffold-' + process.pid + '.html')]],
-    /* add 先建目录与锁，upgrade 才有依据可查；同一个带 pid 的目录，顺序不能换 */
-    ['add', ['badge', '--to', path.join(T, 'fl-ai-add-' + process.pid)]],
-    ['upgrade', [path.join(T, 'fl-ai-add-' + process.pid)]]
+    ['scaffold', ['report/finance', '--out', path.join(TDIR, 'scaffold.html')]],
+    /* add 先建目录与锁，upgrade 才有依据可查；同一个目录，顺序不能换 */
+    ['add', ['badge', '--to', path.join(TDIR, 'add')]],
+    ['upgrade', [path.join(TDIR, 'add')]]
   ];
   /* 🔴 覆盖断言：`CMDS` 里有、这里没有、也不在豁免表里 ⇒ 红。
      没有这一条，加第 15 个子命令时这条门禁会**静默少测一个**，
@@ -905,6 +911,9 @@ try {
   expect(sA.status === sB.status && sameShape,
     '⑨⁸ shot 两条失败路径形状一致（{ok,command,error}）',
     'A=' + JSON.stringify(dA) + ' B=' + JSON.stringify(dB));
+
+  /* 本次运行专用的临时目录，用完即删（不删会在 %TEMP% 里越堆越多） */
+  try { fs.rmSync(TDIR, { recursive: true, force: true }); } catch (e) { /* 交给系统 */ }
 })();
 
 // ---------------------------------------------------------------- 汇总
