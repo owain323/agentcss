@@ -35,8 +35,17 @@ on:
           - rtl
 
 # `uses:` 一律钉提交 SHA + 行尾版本号 —— 理由见 gate.yml 头部的「供应链」段。
+#
+# 🔴 2026-12（WP0-R1）：权限按**职责**给，且不许落在磁盘上
+#   这个工作流要 push 一条分支 ⇒ 确实需要 contents: write。但原来写的是
+#   工作流级 write + checkout 默认 persist-credentials ⇒ **写权限凭据被
+#   留在 .git/config 里**，随后还要跑 npm ci、playwright install、Python
+#   截图、node 门禁。这些程序里任何一个被投毒，都能直接读到那把钥匙。
+#   gate.yml / release.yml 早已统一成 persist-credentials: false，这里是漏网。
+#   ⇒ 工作流级只读，write 只给这一个 job；checkout 不落盘；
+#     token 只在最后一步以 env 形式出现，用完立刻拆掉并**断言**已拆干净。
 permissions:
-  contents: write
+  contents: read
 
 # 🔴 0.27.24：快门禁与发布资格两个 job 都会在 stamp 过期时自动派发本
 #    workflow ⇒ 双派发是常态。同组互斥（后来者取消先来者），两次派发
@@ -50,10 +59,29 @@ jobs:
     name: 录 Linux 视觉基线
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # 唯一需要写权限的地方：推 baseline/<run_id> 分支
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          # 🔴 见文件头 WP0-R1：默认会把 token 写进 .git/config 的 http.extraheader，
+          #    之后跑的每一个安装脚本 / 浏览器 / 被测页面都能读到它。
+          persist-credentials: false
+
+      # 🔴 不能只在 YAML 里写一句 persist-credentials: false 就当做到了 ——
+      #    这条是**运行时**断言：装依赖之前，.git/config 里不许有任何凭据形态。
+      #    它把"配置写对了"变成"现场确实没有钥匙"。
+      - name: 断言 checkout 没把凭据留在 .git/config
+        run: |
+          set -euo pipefail
+          leak=$(git config --local --get-regexp 'credential\.|http\..*extraheader' || true)
+          if [ -n "$leak" ]; then
+            echo "::error::checkout 在 .git/config 里留下了凭据：$leak"
+            exit 1
+          fi
+          echo "OK  .git/config 无凭据（npm ci / 浏览器 / 截图期间都不持有写权限）"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -101,7 +129,15 @@ jobs:
       # 🔴 不用 artifact：artifact 走 objects.githubusercontent.com，
       #    在受限网络下**下载 0 字节卡住**（实测 10 分钟零进展）。
       #    改成推到分支，调用方通过 Git Data API 逐个读 blob（api.github.com 通）。
+      #
+      # 🔴 2026-12（WP0-R1）：凭据只在这一步存在，且**不落盘**
+      #   credential.helper 的配置值是一段 shell（引用 $GH_TOKEN），
+      #   token 本身只在环境变量里；push 完立刻 unset，再断言配置已清空。
+      #   把 token 直接拼进 remote URL（https://x-access-token:…@github.com/…）
+      #   会把密钥留在 .git/config 的 remote.origin.url 里，直到 job 结束 —— 不采用。
       - name: 把基线推到分支
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           BR="baseline/linux-${{ github.run_id }}"
@@ -114,5 +150,19 @@ jobs:
           git add -A 10-review/shots 05-audit/print-baseline-*.json
           git commit -m "chore(baseline): Linux 视觉基线（run ${{ github.run_id }}）" \
             || { echo '没有变化 ⇒ 不推'; exit 0; }
+
+          # 临时 helper：token 从环境变量读，不进 argv、不进 .git/config
+          git config --local credential.helper \
+            '!f() { echo "username=x-access-token"; echo "password=${GH_TOKEN}"; }; f'
+          trap 'git config --local --unset-all credential.helper || true' EXIT
           git push origin "$BR"
-          echo "已推送：$BR"
+          git config --local --unset-all credential.helper
+          trap - EXIT
+
+          # 推送后断言：配置里不许留下任何凭据形态（含 extraheader）
+          left=$(git config --local --get-regexp 'credential\.|http\..*extraheader' || true)
+          if [ -n "$left" ]; then
+            echo "::error::推送后 .git/config 仍有凭据配置：$left"
+            exit 1
+          fi
+          echo "已推送：$BR（凭据已拆除）"
