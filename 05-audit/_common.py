@@ -28,8 +28,14 @@ import subprocess
 #    ⚠️ 它们**不是交付物**，不该被任何内容门禁扫描。
 #    ⚠️ `_current/` 里的文件扩展名是 .html 但内容是 PNG —— 这是坑的来源。
 ARTIFACT_DIRS = (
-    '10-review/shots/_current',
-    '10-review/shots/_diff',
+    # 🔴 2026-12（WP0-C5a）：末段的 `*` 是**前缀段**标记，不是装饰。
+    #    实际产物目录有四个变体：_current / _current-win32 /
+    #    _current-win32-dark / _current-win32-rtl（_diff 同理）。
+    #    原来只写了 `_current` 一条，靠子串匹配"顺带"盖住了变体 ——
+    #    那是巧合，不是设计。改成段匹配后缺口立刻暴露：134 个本不该扫的
+    #    PNG 涌进扫描面。补上 `*` 才是把巧合换成规则。
+    '10-review/shots/_current*',
+    '10-review/shots/_diff*',
     '_selftest',
     'node_modules',
     '.git',
@@ -51,9 +57,45 @@ DERIVED_DIRS = ('dist/',)
 
 
 def is_artifact(path, root=None):
-    """判断一个路径是否属于「产物 / 不该被内容门禁扫」"""
-    p = str(path).replace(os.sep, '/')
-    return any(a in p for a in ARTIFACT_DIRS)
+    """判断一个路径是否属于「产物 / 不该被内容门禁扫」
+
+    🔴 2026-12（WP0-C5a）：原来是 `any(a in p for a in ARTIFACT_DIRS)`，
+       纯子串匹配。实测 4 处误判，最狠的一条是 `.gitignore` 含 `.git`
+       ⇒ 仓库根的 .gitignore 被当成 git 目录**整个跳过**。
+       跳过 = 没扫 = 假绿，而且不产生任何输出 —— 没有任何信号告诉你
+       "这里有个文件我没看"。假绿比红更贵：红会有人来修，假绿不会。
+
+       改成按**路径段**匹配：拆成 parts，要求整段相等；带斜杠的条目
+       （'10-review/shots/_current'）拆成多段后按连续子序列匹配。
+
+    ⚠️ 为什么不直接 `p.startswith(a)`：ARTIFACT_DIRS 里既有前缀式条目，
+       也有纯目录名（'node_modules' / '.git'），后者要能在任意层级命中
+       （`foo/node_modules/x` 也该跳过）。段匹配同时满足这两种，不用分叉。
+    """
+    p = str(path).replace(os.sep, '/').strip('/')
+    parts = p.split('/')
+    for a in ARTIFACT_DIRS:
+        seg = a.strip('/').split('/')
+        # 末段以 `*` 结尾 ⇒ 该段按前缀匹配（'_current*' 盖住四个变体），
+        # 前面的段仍要求整段相等 —— 所以 'x/10-review/shots/_current-y' 命中，
+        # 而 'other/_current' 不命中。
+        star = seg[-1].endswith('*')
+        if star:
+            seg = seg[:-1] + [seg[-1][:-1]]
+        n = len(seg)
+        for i in range(len(parts) - n + 1):
+            if parts[i:i + n - 1] != seg[:n - 1]:
+                continue
+            last = parts[i + n - 1]
+            # ⚠️ 前缀必须落在**段边界**上：`_current` 或 `_current-xxx`，
+            #    不接受 `_currentx`。否则等于把刚修掉的子串模糊又请回来，
+            #    只是换了个位置 —— 那不算修好。
+            if star:
+                if last == seg[-1] or last.startswith(seg[-1] + '-'):
+                    return True
+            elif last == seg[-1]:
+                return True
+    return False
 
 
 def origin_of(rel):
