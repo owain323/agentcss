@@ -35,8 +35,9 @@
 - **体积预算：走了第 1 次授予**（`05-audit/budget.json` 的 `grants[]` 已记账）。储备在 0.28.1 时已被既有增长用尽
   （总量比工作上限只低约 1.3 KB），所以新增任何一个组件都会越线，不是 alert 一家吃光的；
   授予后总量 153.5 KB / 工作上限 163.5 KB / 天花板 172.0 KB（还剩约 18.5 KB ≈ 7 个中等组件）。**三次授予用完后只能删。**
-- ⚠️ **Linux 视觉 / 打印基线未录**：本机只有 Windows。合并前需要派发 `record-baseline` 工作流，
-  否则 CI 的 `visual-stamp` 会因指纹过期而红（这是预期的，不是回归）。
+- ⚠️ **Linux 视觉基线已录**（`record-baseline` run 47276795669，含此前缺失的 `02-primitives_alert`，三套 50/50/16 与 win32 对齐）；
+  **Linux 打印基线仍未录** —— `print-baseline-linux.json` 的分组变化（`pagination` 退出「横向溢出」、`alert` 进入「必然分页」）
+  尚未复核，因此**没有**随视觉基线一起接收，需单独一轮复核后再录。
 
 ### Fixed — `tooltip` 的 Hoverable 判据不再依赖 CI 延迟
 
