@@ -2,16 +2,16 @@
 
 > ⚠️ 生成物，勿手改 —— 由 `05-audit/gen-audit-index.py` 按当前目录内容生成，`--check` 会拦住漂移。
 
-当前共收录 **285** 个脚本（`.py` / `.js` / `.mjs` / `.sh`），按功能分为 6 类：
+当前共收录 **287** 个脚本（`.py` / `.js` / `.mjs` / `.sh`），按功能分为 6 类：
 
 | 分类 | 说明 | 数量 |
 |---|---|---|
 | [门禁调度与入口](#runner) | check-all / run-gates / 入口调度脚本 | 4 |
-| [构建与代码生成](#build) | dist / esm / docs / prefix / index 等生成器 | 11 |
+| [构建与代码生成](#build) | dist / esm / docs / prefix / index 等生成器 | 12 |
 | [发版、打包与 CI 观测](#release) | release / publish / pack / nightly / baseline | 13 |
 | [实验与专题脚本](#experiment) | render-merge / zoom-merge / print-cost 等研究性脚本 | 11 |
 | [单测与辅助模块](#test) | unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块 | 20 |
-| [静态与浏览器门禁](#gate) | 其余专项验收与反向控制脚本 | 226 |
+| [静态与浏览器门禁](#gate) | 其余专项验收与反向控制脚本 | 227 |
 
 ## 门禁调度与入口 <a id="runner"></a>
 
@@ -26,7 +26,7 @@ check-all / run-gates / 入口调度脚本（共 4 个）。
 
 ## 构建与代码生成 <a id="build"></a>
 
-dist / esm / docs / prefix / index 等生成器（共 11 个）。
+dist / esm / docs / prefix / index 等生成器（共 12 个）。
 
 | 文件 | 简介 |
 |---|---|
@@ -39,6 +39,7 @@ dist / esm / docs / prefix / index 等生成器（共 11 个）。
 | `gen-docs.py` | gen-docs.py —— 从真值生成演示索引页与组件文档站 |
 | `gen-esm.py` | gen-esm.py — 给 IIFE 形态的行为脚本生成 ESM 入口 |
 | `gen-llms.py` | gen-llms.py — 生成 `llms-full.txt`（给 AI 编码代理的一页式参考） |
+| `gen-pure-esm.py` | gen-pure-esm.py — 从 dist/ 生成不污染 window 的纯净 ESM 入口（pure/*.mjs） |
 | `gen-tokens-tree.py` | gen-tokens-tree.py — 第二种令牌导出：`ai/tokens.tree.json`（M5） |
 | `prefix-build.py` | prefix-build.py — 生成带命名空间前缀的 CSS 副本 |
 
@@ -109,7 +110,7 @@ unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块（共 20 个）。
 
 ## 静态与浏览器门禁 <a id="gate"></a>
 
-其余专项验收与反向控制脚本（共 226 个）。
+其余专项验收与反向控制脚本（共 227 个）。
 
 | 文件 | 简介 |
 |---|---|
@@ -272,6 +273,7 @@ unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块（共 20 个）。
 | `progress-check.js` | const _canary = require('./_canary.js'); |
 | `proper-noun-scan.py` | proper-noun-scan.py — 驼峰专有名词检测 |
 | `prose-gate.py` | prose-gate.py — 页面可见文本的「成品度」判据 |
+| `pure-mount-gate.mjs` | pure-mount-gate.mjs — 校验 pure/*.mjs 零全局污染 + runtime/mount.mjs 统一生命周期 |
 | `purge-css-selftest.js` | purge-css-selftest.js — 证明「按用到生成」量具（purge-css.js）真的在读 DOM。 |
 | `purge-css.js` | purge-css.js — 「按用到生成」出口（审计 P2-1） |
 | `refs.py` | refs.py — 引用完整性门禁 |

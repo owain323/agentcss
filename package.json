@@ -39,6 +39,18 @@
     },
     "./esm/*.mjs": "./esm/*.mjs",
     "./esm/*": "./esm/*.mjs",
+    "./pure": {
+      "types": "./types/index.d.ts",
+      "import": "./pure/index.mjs",
+      "default": "./pure/index.mjs"
+    },
+    "./pure/*.mjs": "./pure/*.mjs",
+    "./pure/*": "./pure/*.mjs",
+    "./mount": {
+      "types": "./runtime/mount.d.ts",
+      "import": "./runtime/mount.mjs",
+      "default": "./runtime/mount.mjs"
+    },
     "./ai/*": "./ai/*",
     "./primitives/*": "./dist/02-primitives/*",
     "./patterns/*": "./dist/03-patterns/*",
@@ -71,6 +83,8 @@
     "adapters/",
     "!adapters/presentation/fixtures",
     "esm/",
+    "pure/",
+    "runtime/",
     "05-audit/unit.test.mjs",
     "05-audit/behavior-cores.test.mjs",
     "05-audit/mini-dom.mjs",
@@ -136,6 +150,7 @@
     "size:record": "python3 05-audit/size-baseline.py --record",
     "dist": "python3 05-audit/build-dist.py",
     "layered": "python3 05-audit/build-layered.py",
+    "pure": "python3 05-audit/gen-pure-esm.py",
     "dist:check": "python3 05-audit/build-dist.py --check && node 05-audit/dist-parity-check.js && python3 05-audit/dist-cost-gate.py",
     "cost:update": "python3 05-audit/dist-cost-gate.py --update",
     "prefix": "python3 05-audit/prefix-build.py",
