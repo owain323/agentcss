@@ -2,16 +2,16 @@
 
 > ⚠️ 生成物，勿手改 —— 由 `05-audit/gen-audit-index.py` 按当前目录内容生成，`--check` 会拦住漂移。
 
-当前共收录 **283** 个脚本（`.py` / `.js` / `.mjs` / `.sh`），按功能分为 6 类：
+当前共收录 **285** 个脚本（`.py` / `.js` / `.mjs` / `.sh`），按功能分为 6 类：
 
 | 分类 | 说明 | 数量 |
 |---|---|---|
 | [门禁调度与入口](#runner) | check-all / run-gates / 入口调度脚本 | 4 |
-| [构建与代码生成](#build) | dist / esm / docs / prefix / index 等生成器 | 10 |
+| [构建与代码生成](#build) | dist / esm / docs / prefix / index 等生成器 | 11 |
 | [发版、打包与 CI 观测](#release) | release / publish / pack / nightly / baseline | 13 |
 | [实验与专题脚本](#experiment) | render-merge / zoom-merge / print-cost 等研究性脚本 | 11 |
 | [单测与辅助模块](#test) | unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块 | 20 |
-| [静态与浏览器门禁](#gate) | 其余专项验收与反向控制脚本 | 225 |
+| [静态与浏览器门禁](#gate) | 其余专项验收与反向控制脚本 | 226 |
 
 ## 门禁调度与入口 <a id="runner"></a>
 
@@ -26,11 +26,12 @@ check-all / run-gates / 入口调度脚本（共 4 个）。
 
 ## 构建与代码生成 <a id="build"></a>
 
-dist / esm / docs / prefix / index 等生成器（共 10 个）。
+dist / esm / docs / prefix / index 等生成器（共 11 个）。
 
 | 文件 | 简介 |
 |---|---|
 | `build-dist.py` | build-dist.py — 把源码 CD 出 dist/（去注释版 + min 版 + manifest） |
+| `build-layered.py` | build-layered.py — 生成可选的 CSS `@layer` 隔离产物（layered/） |
 | `bump-version.py` | bump-version.py — 一处改版本，六处同步（0.8.8 新增 · 0.24.2 扩到六处） |
 | `gen-ai-contract.py` | gen-ai-contract.py — 生成 ai/components.json 与 ai/tokens.json |
 | `gen-audit-index.py` | gen-audit-index.py — 生成并校验 05-audit/INDEX.md 分类索引 |
@@ -108,7 +109,7 @@ unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块（共 20 个）。
 
 ## 静态与浏览器门禁 <a id="gate"></a>
 
-其余专项验收与反向控制脚本（共 225 个）。
+其余专项验收与反向控制脚本（共 226 个）。
 
 | 文件 | 简介 |
 |---|---|
@@ -226,6 +227,7 @@ unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块（共 20 个）。
 | `lifecycle-gate.js` | lifecycle-gate.js — docs/FRAMEWORKS.md 里「卸载该调哪个」那张表，必须与源码一致 |
 | `list-check.js` | const _canary = require('./_canary.js'); |
 | `live-specimen.js` | live-specimen.js — 文档页活标本门禁 |
+| `locale-gate.js` | locale-gate.js — 校验 locales/en.mjs 与 locales/en.js 的键集合与类型定义逐项一致 |
 | `lockfile-source-gate.py` | lockfile-source-gate.py — `npm ci` 到底从哪台服务器下载依赖 |
 | `make-tiersnippet.py` | make-tiersnippet.py — 从 tokens.css 生成精简档 专用令牌文件 |
 | `maturity-gate.py` | maturity-gate.py — 组件成熟度阶梯门禁（M8） |
