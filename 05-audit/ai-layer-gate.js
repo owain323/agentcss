@@ -382,7 +382,8 @@ try {
      而标题上的数字还会跟着变，看起来永远是对的。 */
   var EXEMPT = {
     shot: '要真实浏览器，由 html-check-gate.js ⑨ 覆盖',
-    pdf: '要真实浏览器，由 pdf 相关门禁覆盖'
+    pdf: '要真实浏览器，由 pdf 相关门禁覆盖',
+    mcp: '常驻 stdio JSON-RPC 服务，由 05-audit/mcp-gate.js 覆盖'
   };
   var cliMod = require(path.join(AI, 'cli.js'));
   var uncovered = Object.keys(cliMod.CMDS).filter(function (c) {

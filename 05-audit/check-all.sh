@@ -1592,6 +1592,9 @@ run "pure-esm"        $PY 05-audit/gen-pure-esm.py --check
 run "pure-esm-rev"    $PY 05-audit/gen-pure-esm.py --selftest
 run "pure-mount"      @static node 05-audit/pure-mount-gate.mjs
 run "pure-mount-rev"  @static node 05-audit/pure-mount-gate.mjs --selftest
+# 零依赖 stdio MCP Server（0.29.0）
+run "mcp"             @static node 05-audit/mcp-gate.js
+run "mcp-rev"         @static node 05-audit/mcp-gate.js --selftest
 # 版本四处一致（VERSION / package.json / package-lock ×2 / CHANGELOG）。
 # 与 release-gate 判据重叠但**入口不同**：这个给的是"哪一处不一致"的定位，
 # 而 release-gate 给的是"发布前还缺什么"。两者都要，不是重复。

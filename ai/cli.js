@@ -1705,7 +1705,8 @@ var FLAGS = {
   add: ['to', 'with', 'dry-run', 'force', 'no-index'],
   upgrade: ['apply', 'force', 'no-index'],
   shot: ['out', 'width', 'height', 'full', 'scale', 'wait', 'chrome',
-    'network-policy', 'allow-loopback-proxy']
+    'network-policy', 'allow-loopback-proxy'],
+  mcp: []
 };
 
 function rejectUnknownFlags(cmd, allowed) {
@@ -1717,6 +1718,10 @@ function rejectUnknownFlags(cmd, allowed) {
     die('`' + cmd + '` 不认识开关 ' + (a.charAt(1) === '-' ? '--' : '-') + name
       + '（本命令支持：' + allowed.join(' / ') + '）');
   }
+}
+
+function cmdMcp() {
+  require('./mcp.js').start();
 }
 
 var CMDS = {
@@ -1737,7 +1742,8 @@ var CMDS = {
   scaffold: cmdScaffold,
   add: cmdAdd,
   upgrade: cmdUpgrade,
-  shot: cmdShot
+  shot: cmdShot,
+  mcp: cmdMcp
 };
 
 /* 帮助正文单独成函数：`main()` 里有三处要打印它
@@ -1778,6 +1784,7 @@ function usage() {
       '  ai shot         <页面.html|URL> --out <shot-{width}.png> [--width=390,1440] [--height=900]\n' +
       '                  [--full] [--scale=2] [--wait=800] [--chrome=<path>] [--json]\n' +
       '                  HTML → PNG（真实视口，不是"按窗口宽度裁一刀"）。会报横向溢出与 JS 报错。\n' +
+      '  ai mcp          启动零依赖 stdio MCP Server（Cursor / Claude Code / Antigravity 即插即用）。\n' +
       '\n' +
       '  打印：`--medium=paper` 才会校验 printPolicy 与 pageBudget；默认 screen 零成本。\n' +
       '  每个组件的纸面行为：ai/components.json 的 printPolicy。\n' +
