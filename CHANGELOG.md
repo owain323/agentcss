@@ -18,6 +18,22 @@
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-10
+
+### Added — 现代前端接入、零依赖 MCP Server 与跨平台工程体验
+
+- **可选 `@layer` 隔离导出（`agentcss/layered/*`）**：新增 `05-audit/build-layered.py` 从 `dist/` 生成 `layered/` 产物，统一包裹在 `@layer agentcss.tokens, agentcss.base, agentcss.components;` 中，接入 Tailwind / Bootstrap 等宿主样式时不再需要 `!important` 覆盖；默认 `dist/` 与源码保持逐字节不变（老旧 WebView 零影响）。配套 `layered` / `layered-rev` 门禁。
+- **纯净 ESM 入口（`agentcss/pure/*`）**：新增 `05-audit/gen-pure-esm.py` 直接基于去注释的 `dist/` 生成 `pure/*.mjs` 与 `pure/index.mjs`，通过隔离 Proxy 承接导出，导入后不在 `window` / `globalThis` 上新增任何全局键，并支持按需 tree-shaking；原 `agentcss/esm/*` 入口保持不变。配套 `pure-esm` / `pure-esm-rev` 门禁。
+- **统一生命周期包装（`agentcss/mount`）**：新增 `runtime/mount.mjs`（含 `runtime/mount.d.ts`），将 `create` / `construct` / `attach` / `direct` 四种组件接入形态统一为 `mount(name, el, opts) → { instance, destroy }`，其中 `destroy()` 保证幂等，并自动合并通过 `setLocale()` 设置的全局文案。配套 `pure-mount` / `pure-mount-rev` 与真浏览器实测门禁 `fw-mount` / `fw-mount-rev`。
+- **内置英文文案包（`agentcss/locales/en`）**：新增 `locales/en.mjs`、`locales/en.js` 与 `locales/en.d.ts`，提供覆盖全部 12 个组件文案段的英文 `en` 预设及 `setLocale` / `getLocale`；默认行为仍为中文，不传参逐字不变。配套 `locale` / `locale-rev` 门禁验证与类型定义逐键同步。
+- **零依赖 stdio MCP Server（`npx agentcss mcp`）**：新增 `ai/mcp.js`，基于 Node 标准库实现 JSON-RPC 2.0 stdio MCP 服务，将 `components` / `pitfalls` / `tokens` / `icons` / `scaffold` / `check` / `validate` / `add` / `shot` / `pdf` 暴露为标准 MCP Tools，直接复用 `ai/cli.js --json` 内核与 0–6 退出码语义，Cursor / Claude Code / Antigravity 即插即用。配套 `mcp` / `mcp-rev` 门禁。
+- **跨平台 Node 门禁调度器与审计索引**：新增 `05-audit/run-gates.mjs`（`npm run gate:win` / `npm run gate:win:fast`）直接解析 `check-all.sh` 并在 Windows 原生运行，缺依赖时明确标为 `NOJUDGE`（退出码 3）；新增 `05-audit/gen-audit-index.py` 自动生成 `05-audit/INDEX.md` 分类索引。
+- **通用 OpenAI 兼容 Benchmark 驱动**：新增 `benchmark/openai-driver.mjs`（支持 `--model` / `--base-url` / `--api-key-env` / `--attempts` / `--dry-run`，使用 `os.tmpdir()` 跨平台）。
+
+### Fixed — 文档与类型注释漂移校准
+
+- 校准 `docs/ARCHITECTURE.md` 的基础件与资产数量（primitives 17→18、assets 4→5）、`types/index.d.ts` 中关于组件 `destroy()` 能力的过时注释，以及 `benchmark/README.md` 与当前多记录状态冲突的旧说明；`docs/FRAMEWORKS.md` 补充 `agentcss/mount`、`agentcss/pure/*`、`agentcss/layered/*` 与 `agentcss/locales/en` 接入方式及真浏览器实测说明。
+
 ### Docs — 发版顺序的记录订正（注释曾给出一个走不通的顺序）
 
 - `05-audit/release-run.sh` 原来写「等 dispatch 全绿再打 tag」。这句是错的：
@@ -27,6 +43,8 @@
   重跑 dispatch → 重跑 release；0.28.3 按此走通，全程未改任何判据。
   彻底去掉这个环需要给 `check-all` 加「待发版」通道，而那是真实的放行口子
   （bump 了不打 tag 就没人报警），需单独决策，本轮不做。
+
+---
 
 ## [0.28.3] - 2026-12-04
 

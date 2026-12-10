@@ -1,6 +1,6 @@
 {
   "cli": {
-    "subcommands": 18
+    "subcommands": 19
   },
   "components": {
     "byMaturity": {
@@ -35,5 +35,5 @@
     "total": 12
   },
   "schemaVersion": 1,
-  "version": "0.28.3"
+  "version": "0.29.0"
 }
