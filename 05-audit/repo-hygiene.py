@@ -77,6 +77,12 @@ ROOT_ALLOWED_DIRS = {
     #   ⚠️ 它是**发布物**（`files` 里有 `esm/`），不是产物垃圾 ——
     #   上一版漏了这一步登记，本门禁隔了一整轮才叫，属于漏报而非误报。
     'esm',
+    # 0.29.0 新增交付目录（全部登记进 package.json files 与对应门禁）：
+    #   · layered  — 可选 @layer 隔离 CSS（05-audit/build-layered.py --check）
+    #   · locales  — 内置英文文案包（05-audit/locale-gate.js）
+    #   · pure     — 不污染 window 的纯净 ESM（05-audit/gen-pure-esm.py --check）
+    #   · runtime  — 统一生命周期 mount() 包装（05-audit/pure-mount-gate.mjs）
+    'layered', 'locales', 'pure', 'runtime',
     'type-tests', 'types',
 }
 ROOT_ALLOWED_FILES = {

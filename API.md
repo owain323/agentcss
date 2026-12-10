@@ -100,6 +100,7 @@ import { Accordion, Tabs, Select } from 'agentcss/esm';
 | `ModelViewer` | ✅ | direct | `update` `refresh` |
 | `ScientificPlot` | ✅ | direct | `render`（`__internals` 只给门禁/单测直调，不是公开 API）|
 | `Theme` | ✅ | direct | `get` `isDark` `set` `toggle` `cycle`（在 `01-tokens/theme-toggle.js`）|
+| `AgentCSSLocale` | ✅ | direct | `en` `set` `get`（内置英文预设与全局默认文案，在 `locales/en.js`）|
 
 ```js
 // create 形态（候选项来自 DOM，opts 不收 options 数组 —— 那是类型层的幻影字段，已除名）

@@ -23,6 +23,34 @@ function checkNoGlobalLeak(beforeKeys, afterKeys) {
   return afterKeys.filter((k) => !before.has(k));
 }
 
+function checkModeContract(name, comp, mode) {
+  if (!comp) return `${name}: exported component is null/undefined`;
+  switch (mode) {
+    case 'create':
+      return typeof comp.create === 'function' ? null : `${name}: mode=create requires comp.create()`;
+    case 'construct':
+      return typeof comp === 'function' ? null : `${name}: mode=construct requires function constructor`;
+    case 'attach':
+      return typeof comp.attach === 'function' ? null : `${name}: mode=attach requires comp.attach()`;
+    case 'tooltip':
+      return typeof comp.attach === 'function' && typeof comp.detach === 'function'
+        ? null : `${name}: mode=tooltip requires attach() & detach()`;
+    case 'init':
+      return typeof comp.init === 'function' ? null : `${name}: mode=init requires comp.init()`;
+    case 'reveal':
+      return typeof comp.enable === 'function' && typeof comp.disable === 'function'
+        ? null : `${name}: mode=reveal requires enable() & disable()`;
+    case 'drawer':
+      return typeof comp.open === 'function' ? null : `${name}: mode=drawer requires comp.open()`;
+    case 'overlay-dialog':
+      return typeof comp.dialog === 'function' ? null : `${name}: mode=overlay-dialog requires comp.dialog()`;
+    case 'overlay-toast':
+      return typeof comp.toast === 'function' ? null : `${name}: mode=overlay-toast requires comp.toast()`;
+    default:
+      return `${name}: unknown mode "${mode}"`;
+  }
+}
+
 async function runSelftest() {
   // Reverse control 1: global leak MUST be detected
   const leaked = checkNoGlobalLeak(['a', 'b'], ['a', 'b', 'Select']);
@@ -36,7 +64,13 @@ async function runSelftest() {
     console.error('  [FAIL] selftest: clean global keys falsely flagged');
     process.exit(1);
   }
-  console.log('  [OK]   pure-mount-gate selftest passed (global leak detector verified)');
+  // Reverse control 3: mismatched mode (e.g. Popover with mode=create) MUST be caught
+  const mismatch = checkModeContract('popover', { attach() {} }, 'create');
+  if (!mismatch) {
+    console.error('  [FAIL] selftest: mode/method mismatch was not caught');
+    process.exit(1);
+  }
+  console.log('  [OK]   pure-mount-gate selftest passed (global leak & mode-contract mismatch verified)');
   process.exit(0);
 }
 
@@ -58,12 +92,19 @@ async function main() {
     assert.ok(pure[name], `pure/index.mjs missing export "${name}"`);
   }
 
-  // Test runtime/mount.mjs
-  const { mount, MOUNTABLE_COMPONENTS } = await import(
+  // Test runtime/mount.mjs — verify EVERY registered component's mode matches its real runtime API
+  const { mount, MOUNTABLE_COMPONENTS, __REGISTRY_CONTRACT } = await import(
     pathToFileURL(path.join(ROOT, 'runtime', 'mount.mjs')).href
   );
   assert.ok(MOUNTABLE_COMPONENTS.length >= 16, 'MOUNTABLE_COMPONENTS too small');
   assert.throws(() => mount('non-existent-widget', null), /unknown component/);
+
+  const contractErrs = [];
+  for (const [name, entry] of Object.entries(__REGISTRY_CONTRACT)) {
+    const err = checkModeContract(name, entry.comp(), entry.mode);
+    if (err) contractErrs.push(err);
+  }
+  assert.equal(contractErrs.length, 0, 'mount() registry contract mismatch:\n  ' + contractErrs.join('\n  '));
 
   // Test pure DateRange pure functions work without DOM
   assert.equal(pure.DateRange.iso(new Date(2026, 0, 5)), '2026-01-05');
@@ -76,7 +117,7 @@ async function main() {
   assert.equal(getLocale('select').placeholder, 'Please select');
   setLocale(null);
 
-  console.log(`  [OK]   pure-mount-gate passed (${expectedNames.length} pure exports, 0 global leaks, mount() verified)`);
+  console.log(`  [OK]   pure-mount-gate passed (${expectedNames.length} pure exports, 0 global leaks, ${MOUNTABLE_COMPONENTS.length}/${MOUNTABLE_COMPONENTS.length} mount contracts verified)`);
 }
 
 main().catch((err) => {

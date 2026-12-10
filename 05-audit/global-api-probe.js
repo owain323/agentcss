@@ -57,6 +57,8 @@ const TARGETS = {
   ScientificPlot: '/09-assets/scientific-plot/demo.html',
   // Theme 在 01-tokens，用加载它的页面当宿主
   Theme: '/10-review/ios/index.html',
+  // AgentCSSLocale 在 locales/，用于经典 <script> 英文文案预设
+  AgentCSSLocale: '/locales/probe.html',
 };
 
 /* 🔴 端口从环境变量来，不写死。写死 8000 的后果实测过：

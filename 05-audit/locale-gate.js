@@ -90,7 +90,7 @@ async function loadBundles() {
   const sandbox = { window: {} };
   sandbox.globalThis = sandbox.window;
   vm.runInNewContext(fs.readFileSync(EN_JS, 'utf8'), sandbox);
-  return { mjs: mjsMod.en, js: sandbox.window.AgentCSSLocales.en, mjsMod };
+  return { mjs: mjsMod.en, js: sandbox.window.AgentCSSLocale.en, mjsMod };
 }
 
 async function main() {

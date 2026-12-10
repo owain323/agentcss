@@ -77,9 +77,8 @@
   };
 
   var active = null;
-  global.AgentCSSLocales = global.AgentCSSLocales || {};
-  global.AgentCSSLocales.en = en;
   global.AgentCSSLocale = {
+    en: en,
     set: function (loc) { active = loc || null; },
     get: function (comp) { return !active ? undefined : (comp ? active[comp] : active); }
   };

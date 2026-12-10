@@ -63,9 +63,10 @@ function main() {
     JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'agentcss_pitfalls', arguments: { component: 'button' } } }),
     JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'agentcss_scaffold', arguments: {} } }),
     JSON.stringify({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'agentcss_nonexistent', arguments: {} } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'agentcss_check', arguments: { target: path.join(ROOT, '02-primitives', 'button', 'demo.html') } } }),
   ]);
 
-  assert.equal(responses.length, 6, 'expected 6 responses (notification produces none)');
+  assert.equal(responses.length, 7, 'expected 7 responses (notification produces none)');
 
   // 1. initialize
   assert.equal(responses[0].id, 1);
@@ -97,7 +98,11 @@ function main() {
   // 6. unknown tool -> JSON-RPC -32602
   assert.equal(responses[5].error.code, -32602);
 
-  console.log(`  [OK]   mcp-gate passed (${tools.length} tools, stdio JSON-RPC initialize/list/call/error verified)`);
+  // 7. agentcss_check on real HTML file returns structured JSON verdict
+  const checkPayload = JSON.parse(responses[6].result.content[0].text);
+  assert.ok(typeof checkPayload === 'object' && checkPayload !== null, 'agentcss_check must return JSON object');
+
+  console.log(`  [OK]   mcp-gate passed (${tools.length} tools, stdio JSON-RPC initialize/list/call/check/error verified)`);
 }
 
 main();

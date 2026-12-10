@@ -92,6 +92,7 @@
     "dist/",
     "layered/",
     "locales/",
+    "!locales/probe.html",
     "!dist/manifest.json",
     "01-tokens/",
     "02-primitives/",
@@ -131,7 +132,7 @@
   "sideEffects": [
     "**/*.css",
     "**/*.js",
-    "**/*.mjs"
+    "esm/**/*.mjs"
   ],
   "scripts": {
     "test": "node --test 05-audit/unit.test.mjs 05-audit/behavior-cores.test.mjs",

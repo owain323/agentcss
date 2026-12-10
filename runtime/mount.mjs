@@ -34,15 +34,15 @@ const REGISTRY = {
   dropdown: { comp: () => Pure.Dropdown, mode: 'create' },
   tree: { comp: () => Pure.Tree, mode: 'create' },
   pagination: { comp: () => Pure.Pagination, mode: 'create' },
-  popover: { comp: () => Pure.Popover, mode: 'create' },
-  'form-validation': { comp: () => Pure.FormValidation, mode: 'attach-or-create' },
+  popover: { comp: () => Pure.Popover, mode: 'attach' },
+  'form-validation': { comp: () => Pure.FormValidation, mode: 'init' },
   accordion: { comp: () => Pure.Accordion, mode: 'construct' },
   tabs: { comp: () => Pure.Tabs, mode: 'construct' },
   upload: { comp: () => Pure.Upload, mode: 'construct' },
   nav: { comp: () => Pure.Nav, mode: 'attach' },
   tooltip: { comp: () => Pure.Tooltip, mode: 'tooltip' },
-  toc: { comp: () => Pure.Toc, mode: 'attach-or-create' },
-  reveal: { comp: () => Pure.Reveal, mode: 'attach-or-create' },
+  toc: { comp: () => Pure.Toc, mode: 'init' },
+  reveal: { comp: () => Pure.Reveal, mode: 'reveal' },
   drawer: { comp: () => Pure.Drawer, mode: 'drawer' },
   'overlay-dialog': { comp: () => Pure.Overlay, mode: 'overlay-dialog' },
   'overlay-toast': { comp: () => Pure.Overlay, mode: 'overlay-toast' },
@@ -61,7 +61,7 @@ function mergeLocale(name, opts) {
  * Mount an agentcss interactive component with a unified `{ instance, destroy }` handle.
  *
  * @param {string} name Component id (e.g. 'select', 'tabs', 'tooltip', 'drawer')
- * @param {HTMLElement|null} el Target root element (ignored for 'drawer' / 'overlay-*')
+ * @param {HTMLElement|null} el Target root element (ignored for 'drawer' / 'overlay-*' / 'reveal')
  * @param {object} [opts] Component options
  * @returns {{ instance: any, destroy: () => void }}
  */
@@ -95,15 +95,15 @@ export function mount(name, el, opts) {
         else if (typeof Comp.detach === 'function') Comp.detach(el);
       };
       break;
-    case 'attach-or-create':
-      if (typeof Comp.create === 'function') instance = Comp.create(el, merged);
-      else if (typeof Comp.attach === 'function') instance = Comp.attach(el, merged);
-      else if (typeof Comp.init === 'function') instance = Comp.init(el, merged);
-      else if (typeof Comp === 'function') instance = new Comp(el, merged);
+    case 'init':
+      instance = Comp.init(el, merged);
       teardown = () => {
         if (instance && typeof instance.destroy === 'function') instance.destroy();
-        else if (typeof Comp.detach === 'function') Comp.detach(el);
       };
+      break;
+    case 'reveal':
+      instance = Comp.enable(merged);
+      teardown = () => { if (typeof Comp.disable === 'function') Comp.disable(); };
       break;
     case 'drawer':
       instance = Comp.open(merged);
@@ -131,4 +131,7 @@ export function mount(name, el, opts) {
 }
 
 export const MOUNTABLE_COMPONENTS = Object.freeze(Object.keys(REGISTRY));
+export const __REGISTRY_CONTRACT = Object.freeze(
+  Object.fromEntries(Object.entries(REGISTRY).map(([k, v]) => [k, { comp: v.comp, mode: v.mode }]))
+);
 export default mount;
