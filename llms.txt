@@ -66,10 +66,18 @@ subcommand does not understand are rejected too — they are never silently igno
 `pitfalls` needs `agentcss@0.21.0+`: `npx` resolves the *published* version, which can lag
 this repository. If a subcommand is missing, check `npx agentcss --version` first.
 
-There is **no MCP server**: the CLI is the whole interface (no daemon, no network,
-no second copy of the contract to keep in sync). `scaffold`, `shot` and `pdf` write
-only the file you name; `patch` writes only when you pass `-o`; the rest are
-read-only queries. See `ai/START-HERE.md` §7.
+**MCP server (0.29.0+):** `npx agentcss mcp` starts a zero-dependency stdio JSON-RPC 2.0
+MCP server exposing 11 tools (`agentcss_components`, `agentcss_pitfalls`, `agentcss_tokens`,
+`agentcss_icons`, `agentcss_scaffold`, `agentcss_check`, `agentcss_validate`, `agentcss_add`,
+`agentcss_upgrade`, `agentcss_shot`, `agentcss_pdf`) by delegating directly to the same CLI
+contract (no second copy to drift, no network, no daemon). Works out of the box with Cursor,
+Claude Code, and Antigravity.
+
+**Modern bundler / framework subpaths (0.29.0+):**
+- `agentcss/layered/*` — opt-in `@layer agentcss.tokens, agentcss.base, agentcss.components;` CSS exports (coexists cleanly with Tailwind / Bootstrap)
+- `agentcss/pure` / `agentcss/pure/*` — comment-stripped, zero-global-leak, tree-shakeable ESM
+- `agentcss/mount` — unified `mount(name, el, opts) -> { instance, destroy }` idempotent lifecycle wrapper
+- `agentcss/locales/en` — built-in English labels preset (`en`, `setLocale`, `getLocale`)
 
 ## Use it in a page
 

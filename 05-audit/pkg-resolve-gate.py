@@ -51,6 +51,9 @@ TSC = os.path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc')
 PROBE_TS = """\
 import { Select, Combobox } from '%(NAME)s';
 import type { SelectOption, SelectOptions } from '%(NAME)s';
+import { Select as PureSelect } from '%(NAME)s/pure';
+import { mount } from '%(NAME)s/mount';
+import { en, setLocale } from '%(NAME)s/locales/en';
 
 declare const el: HTMLElement;
 
@@ -69,6 +72,14 @@ s.close();
 /* Combobox 有 destroy()（types:170），顺带验证 Destroyable 这一面也解析得到。 */
 const c = Combobox.create(el, { label: '标签', options: opts });
 c.destroy();
+
+/* 0.29.0 新增子路径：pure / mount / locales/en 的包名类型解析验证 */
+const ps = PureSelect.create(el, opt);
+ps.destroy();
+setLocale(en);
+const h = mount('select', el, { label: 'City' });
+h.destroy();
+setLocale(null);
 """
 
 TSCONFIG = """\

@@ -34,10 +34,11 @@ function getVersion() {
 var TOOLS = [
   {
     name: 'agentcss_components',
-    description: 'List agentcss components and their machine-readable contract (root class, slots, variants, states, ARIA, printPolicy).',
+    description: 'List agentcss components or query a single component contract card (root class, slots, variants, states, ARIA, printPolicy).',
     inputSchema: {
       type: 'object',
       properties: {
+        component: { type: 'string', description: 'Single component id (e.g. button, select, table) for a compact contract card.' },
         maturity: { type: 'string', enum: ['alpha', 'beta', 'stable'], description: 'Filter by maturity level.' }
       },
       additionalProperties: false
@@ -141,6 +142,20 @@ var TOOLS = [
     }
   },
   {
+    name: 'agentcss_upgrade',
+    description: 'Check or apply upgrades for a vendored agentcss directory against its agentcss.lock.json.',
+    inputSchema: {
+      type: 'object',
+      required: ['dir'],
+      properties: {
+        dir: { type: 'string', description: 'Vendored directory containing agentcss.lock.json.' },
+        apply: { type: 'boolean', description: 'Write updates to disk (default false: check-only).' },
+        force: { type: 'boolean', description: 'Overwrite locally modified files.' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
     name: 'agentcss_shot',
     description: 'Render an HTML page or URL at exact viewport widths to PNG and report horizontal overflow or JS errors.',
     inputSchema: {
@@ -179,6 +194,7 @@ function buildCliArgs(toolName, args) {
   switch (toolName) {
     case 'agentcss_components':
       argv.push('components');
+      if (a.component) argv.push('--component=' + a.component);
       if (a.maturity) argv.push('--maturity=' + a.maturity);
       break;
     case 'agentcss_pitfalls':
@@ -222,6 +238,12 @@ function buildCliArgs(toolName, args) {
       for (var i = 0; i < a.components.length; i++) argv.push(String(a.components[i]));
       argv.push('--to', String(a.to));
       if (a.dryRun) argv.push('--dry-run');
+      if (a.force) argv.push('--force');
+      break;
+    case 'agentcss_upgrade':
+      if (!a.dir) return { error: 'missing required argument: dir' };
+      argv.push('upgrade', String(a.dir));
+      if (a.apply) argv.push('--apply');
       if (a.force) argv.push('--force');
       break;
     case 'agentcss_shot':

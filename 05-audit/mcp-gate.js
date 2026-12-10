@@ -64,9 +64,10 @@ function main() {
     JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'agentcss_scaffold', arguments: {} } }),
     JSON.stringify({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'agentcss_nonexistent', arguments: {} } }),
     JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'agentcss_check', arguments: { target: path.join(ROOT, '02-primitives', 'button', 'demo.html') } } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'agentcss_components', arguments: { component: 'button' } } }),
   ]);
 
-  assert.equal(responses.length, 7, 'expected 7 responses (notification produces none)');
+  assert.equal(responses.length, 8, 'expected 8 responses (notification produces none)');
 
   // 1. initialize
   assert.equal(responses[0].id, 1);
@@ -75,7 +76,7 @@ function main() {
 
   // 2. tools/list
   const tools = responses[1].result.tools;
-  assert.ok(tools.length >= 10, 'expected at least 10 MCP tools');
+  assert.ok(tools.length >= 11, 'expected at least 11 MCP tools');
   for (const t of tools) {
     assert.ok(t.name && t.description && t.inputSchema, 'malformed tool descriptor: ' + t.name);
   }
@@ -102,7 +103,12 @@ function main() {
   const checkPayload = JSON.parse(responses[6].result.content[0].text);
   assert.ok(typeof checkPayload === 'object' && checkPayload !== null, 'agentcss_check must return JSON object');
 
-  console.log(`  [OK]   mcp-gate passed (${tools.length} tools, stdio JSON-RPC initialize/list/call/check/error verified)`);
+  // 8. agentcss_components with component='button' returns compact single-component card
+  assert.equal(responses[7].result.isError, false);
+  const btnCard = JSON.parse(responses[7].result.content[0].text);
+  assert.ok(Array.isArray(btnCard) && btnCard.length === 1 && btnCard[0].id === 'button');
+
+  console.log(`  [OK]   mcp-gate passed (${tools.length} tools, stdio JSON-RPC initialize/list/call/single-card/check/error verified)`);
 }
 
 main();
