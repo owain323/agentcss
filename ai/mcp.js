@@ -88,7 +88,7 @@ var TOOLS = [
       required: ['recipe'],
       properties: {
         recipe: { type: 'string', description: 'Recipe name (e.g. report/finance) or "list".' },
-        out: { type: 'string', description: 'Output HTML file path (omit to return content).' },
+        out: { type: 'string', description: 'Output HTML file path (required unless recipe="list").' },
         cssPrefix: { type: 'string', description: 'Optional CSS class prefix.' }
       },
       additionalProperties: false

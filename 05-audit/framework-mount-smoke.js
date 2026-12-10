@@ -37,12 +37,20 @@ const HARNESS_HTML = `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <link rel="stylesheet" href="/layered/01-tokens/tokens.css" />
+  <link rel="stylesheet" href="/layered/02-primitives/button/button.css" />
   <link rel="stylesheet" href="/layered/02-primitives/select/select.css" />
+  <link rel="stylesheet" href="/layered/02-primitives/popover/popover.css" />
+  <link rel="stylesheet" href="/layered/02-primitives/upload/upload.css" />
   <link rel="stylesheet" href="/layered/03-patterns/tabs/tabs.css" />
   <link rel="stylesheet" href="/layered/03-patterns/tooltip/tooltip.css" />
   <link rel="stylesheet" href="/layered/03-patterns/drawer/drawer.css" />
+  <style>
+    /* Unlayered 0,1,0 selector MUST beat layered .btn.btn--primary (0,2,0) */
+    .btn { background-color: rgb(12, 34, 56); }
+  </style>
 </head>
 <body>
+  <button id="layer-btn" class="btn btn--primary" type="button">Layer Test</button>
   <div id="sel-host" class="select">
     <button class="select__btn" data-select-btn type="button">
       <span class="select__value"></span>
@@ -62,13 +70,22 @@ const HARNESS_HTML = `<!doctype html>
     <div class="tabs__panel" role="tabpanel" id="p2" aria-labelledby="t2" hidden>Panel 2</div>
   </div>
   <button id="tip-btn" data-tooltip="Hello tooltip">Hover me</button>
+  <button id="pop-btn" type="button" data-popover="pop-panel">Open Popover</button>
+  <div id="pop-panel" class="popover" hidden>Popover content</div>
+  <div id="upload-host" class="upload">
+    <input type="file" class="upload__input" />
+    <ul class="upload__list"></ul>
+  </div>
+  <nav id="toc-host"></nav>
 
   <script type="module">
     import { mount } from '/runtime/mount.mjs';
     import { en, setLocale } from '/locales/en.mjs';
 
     window.__runSmoke = async () => {
-      const leaks = ['Select', 'Tabs', 'Tooltip', 'Drawer', 'Combobox'].filter((k) => k in window);
+      const leaks = ['Select', 'Tabs', 'Tooltip', 'Drawer', 'Combobox', 'Popover', 'Upload', 'Reveal', 'Toc']
+        .filter((k) => k in window);
+      const layerBg = getComputedStyle(document.getElementById('layer-btn')).backgroundColor;
       setLocale(en);
 
       // 1. Select mount -> check English aria-label/placeholder -> destroy -> idempotent destroy -> remount
@@ -101,8 +118,18 @@ const HARNESS_HTML = `<!doctype html>
       hDrawer.destroy();
       hDrawer.destroy();
 
+      // 5. Proxy method-binding stress test (getComputedStyle, addEventListener, matchMedia, IntersectionObserver)
+      const hPop = mount('popover', document.getElementById('pop-btn'), { content: 'Hi' });
+      hPop.destroy();
+      const hUpload = mount('upload', document.getElementById('upload-host'));
+      hUpload.destroy();
+      const hReveal = mount('reveal', null);
+      hReveal.destroy();
+      const hToc = mount('toc', document.getElementById('toc-host'));
+      hToc.destroy();
+
       setLocale(null);
-      return { leaks, placeholderText, tab2Selected, drawerCloseLabel };
+      return { leaks, layerBg, placeholderText, tab2Selected, drawerCloseLabel };
     };
   </script>
 </body>
@@ -138,6 +165,9 @@ function validateReport(rep, errors) {
   const problems = [];
   if (errors.length) problems.push('page errors: ' + errors.join('; '));
   if (rep.leaks.length) problems.push('global leaks: ' + rep.leaks.join(', '));
+  if (rep.layerBg !== 'rgb(12, 34, 56)') {
+    problems.push('@layer cascade failed: unlayered .btn did not beat layered .btn.btn--primary, got ' + rep.layerBg);
+  }
   if (!rep.placeholderText) {
     problems.push('Select mounted without label/text');
   }
@@ -149,16 +179,16 @@ function validateReport(rep, errors) {
 async function main() {
   if (process.argv.includes('--selftest')) {
     const clean = validateReport(
-      { leaks: [], placeholderText: 'Please select', tab2Selected: 'true', drawerCloseLabel: 'Close' },
+      { leaks: [], layerBg: 'rgb(12, 34, 56)', placeholderText: 'Please select', tab2Selected: 'true', drawerCloseLabel: 'Close' },
       []
     );
     assert.equal(clean.length, 0);
     const bad = validateReport(
-      { leaks: ['Select'], placeholderText: '', tab2Selected: 'false', drawerCloseLabel: '关闭' },
+      { leaks: ['Select'], layerBg: 'rgb(27, 77, 143)', placeholderText: '', tab2Selected: 'false', drawerCloseLabel: '关闭' },
       ['ReferenceError']
     );
-    assert.equal(bad.length, 5, 'all 5 failure dimensions must be caught');
-    console.log('  [OK]   framework-mount-smoke selftest passed (5 failure modes verified)');
+    assert.equal(bad.length, 6, 'all 6 failure dimensions must be caught');
+    console.log('  [OK]   framework-mount-smoke selftest passed (6 failure modes verified)');
     return;
   }
 
