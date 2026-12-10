@@ -233,6 +233,36 @@ def _node():
     return 'node'
 
 
+def _mountable_count(root):
+    """`runtime/mount.mjs` 里 REGISTRY 的键数 = `mount()` 能挂的组件数。
+
+    🔴 为什么单算一个数
+      `docs/FRAMEWORKS.md` 与 `CHANGELOG.md` 都写过「全部 N 个组件一起带进产物」，
+      而 N 曾写成 21（真值 18）—— 因为它是**手抄**的。这个数由 REGISTRY 决定，
+      加一个组件就变，属于"机器算得出来"那一类，不许再手写。
+
+    ⚠️ 这是按行锚定的结构读法，不是 JS 解析器：
+      REGISTRY 的每个值都在**同一行**上写成 `{ comp: () => Pure.X, mode: 'y' }`，
+      所以 `^  key: { comp:` 这个锚点不会因为值里嵌套花括号而错位。
+      但"值将来变成多行"就会漏数 —— 因此下面**用两个独立计数交叉核对**：
+      键数 与 `comp: () =>` 出现次数必须相等，不等就抛错（宁可红，不许悄悄少算）。
+    """
+    src = _text(root, 'runtime/mount.mjs')
+    m = re.search(r'const REGISTRY = \{([\s\S]*?)\n\};', src)
+    if not m:
+        raise ValueError('runtime/mount.mjs: 找不到 `const REGISTRY = { … };` 块 —— '
+                         '结构变了，_mountable_count() 必须跟着改，不许静默返回 0')
+    body = m.group(1)
+    keys = re.findall(r"^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{\s*comp\s*:", body, re.M)
+    n_keys = len(keys)
+    n_comp = len(re.findall(r'\bcomp\s*:', body))
+    if n_keys != n_comp:
+        raise ValueError('runtime/mount.mjs: REGISTRY 键数 %d ≠ comp 出现次数 %d —— '
+                         '读法失效了（值可能不再单行），不许用其中一个凑答案'
+                         % (n_keys, n_comp))
+    return n_keys
+
+
 def collect(root):
     """从源文件现算。不读 facts.json，不读任何手工统计。"""
     comp = _json(root, 'ai/components.json')['components']
@@ -266,6 +296,12 @@ def collect(root):
         },
         'pitfallsWriting': {'total': len(pitw)},
         'pitfallsAll': len(pit) + len(pitw),
+        'mount': {
+            # `mount()` 能挂的组件数（runtime/mount.mjs 的 REGISTRY 键数）。
+            # 和 components.total 不是同一个数：`mount` 只覆盖可交互的那批，
+            # 布局 / 纯样式组件不在 REGISTRY 里。
+            'components': _mountable_count(root),
+        },
         'dependencies': {
             'runtime': len(pkg.get('dependencies') or {}),
             'dev': len(pkg.get('devDependencies') or {}),
@@ -359,6 +395,19 @@ CLAIMS = [
     ('components.total', 'docs/ACCESSIBILITY.md', _num(r'个组件'),                      'ACCESSIBILITY 采样页'),
     ('components.total', 'docs/GUIDANCE.md',      _num(r'个组件'),                      'GUIDANCE 维护成本'),
     ('components.total', 'guide/accessibility.html', _num(r'个组件'),                    'guide 无障碍总览表'),
+    # 🔴 0.29.1：`mount()` 能挂几个组件 —— 与 components.total 是**两个**数。
+    #   这一句曾手写成「全部 21 个组件 / 约 199 KB」，真值是 18 / 188.9 KB：
+    #   数字是抄的，所以抄错了也没人拦。现在它由 runtime/mount.mjs 的 REGISTRY 现算；
+    #   体积不再写在这句话里，统一看生成物 dist/COSTS.md（`dist-cost` 门禁看着它）。
+    #
+    #   ⚠️ 形态必须**锚在这句话的后续词上**，不能用通用的 `N 个组件`：
+    #      CHANGELOG.md 里 `个组件` 出现 84 次（每个历史版本各写各的当时值），
+    #      用通用形态登记 ⇒ 84 处里 83 处会被判成"写错了"。
+    #      那不是发现了漂移，那是把历史记录当成了当前声明。
+    ('mount.components', 'docs/FRAMEWORKS.md', _num(r'个组件\s*一起带进产物'),            'FRAMEWORKS mount 整包边界'),
+    # CHANGELOG 不在"未登记扫描"视野内（历史记录），但**当前 Unreleased 段**里
+    # 的这句是活声明，必须登记 —— 否则它和 FRAMEWORKS 会各错各的。
+    ('mount.components', 'CHANGELOG.md',     _num(r'个组件一起带进构建产物'),            'CHANGELOG mount 边界'),
 ]
 
 # 「未登记扫描」的范围：这些文件里出现下列任一形态，必须被 CLAIMS 全部覆盖。

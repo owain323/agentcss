@@ -40,7 +40,30 @@ set -uo pipefail
 
 CTX="${1:-.git/config}"
 
-# `--get-regexp` 无匹配时退出 1；无仓库 / 配置损坏等退出其它值。
+# ============================================================================
+# 两组判据，缺一不可
+# ----------------------------------------------------------------------------
+#  A. **键名本身就说明问题**：`credential.*`、`http.*.extraheader`
+#     —— 这两类键存的就是凭据，值是 base64 的 `AUTHORIZATION: …`。
+#
+#  B. **键名无辜、值里藏凭据**：`remote.<name>.url`、`url.<base>.insteadOf`
+#     —— 这是 0.29.0 复审补上的缺口。原来只查 A，于是
+#
+#         git config --local remote.origin.url 'https://user:TOKEN@git-host/x/y.git'
+#
+#     完全查不出来：键名 `remote.origin.url` 里没有任何可疑字样，密钥在值里。
+#     而它是最常见的一种凭据残留形态（clone 带 token 的 URL 之后忘了改）。
+#
+#     ⚠️ 但**不能**只按键名判：`remote.origin.url` 在**每个**仓库里都存在，
+#        只按键名判 ⇒ 永远命中 ⇒ 这道断言从"守着"变成"恒红"，等于废掉。
+#        所以 B 是「先取键名、再读值、只对值做形态判定」。
+#
+#     ⚠️ 而且 `url.<base>.insteadOf` 的**键名里就嵌着 URL**：
+#         `url.https://TOKEN@git-host/.insteadof`。所以打印键名之前
+#        必须把 userinfo 抹掉 —— 否则"只报键名"这条纪律在这里会自打嘴巴。
+# ============================================================================
+
+# A 组：键名判定。`--get-regexp` 无匹配时退出 1；无仓库 / 配置损坏等退出其它值。
 # 用 `&& rc=0 || rc=$?` 取码，不用 `|| true` —— 见文件头第三段。
 names=$(git config --local --name-only --get-regexp 'credential\.|http\..*extraheader' 2>/dev/null) && rc=0 || rc=$?
 
@@ -53,9 +76,54 @@ case "$rc" in
     ;;
 esac
 
-if [ -n "$names" ]; then
+# B 组：值里带凭据的 URL。
+# 形态判据（ERE，grep -E）：
+#   `://<user>:<pass>@`            —— 显式用户名密码
+#   `://<token 形态>@`             —— GitHub/GitLab/Slack/AWS/OpenAI 的 token 前缀
+# 反例（必须**不**命中，否则恒红）：`https://git-host/x/y.git`、`git@git-host:x/y.git`
+CRED_RE='://[^/@[:space:]]*(:[^/@[:space:]]*@|(ghp_|gho_|ghs_|github_pat_|glpat-|xox[baprs]-|sk-|AKIA|x-access-token|oauth2)[^/@[:space:]]*@)'
+
+url_names=$(git config --local --name-only --get-regexp '^(remote\..*\.url|url\..*\.insteadof)$' 2>/dev/null) && rc2=0 || rc2=$?
+case "$rc2" in
+  0|1) : ;;
+  *)
+    echo "::error::$CTX：读不了 .git/config 的 remote/url 段（git 退出码 $rc2）—— 没查过不等于干净"
+    exit 2
+    ;;
+esac
+
+suspect=''
+if [ -n "${url_names:-}" ]; then
+  while IFS= read -r k; do
+    [ -z "$k" ] && continue
+    # 🔴 值只进变量、**永远不打印**。下面只收集（抹掉 userinfo 的）键名。
+    while IFS= read -r v; do
+      [ -z "$v" ] && continue
+      # ⚠️ 键名与值都要判 —— 这两类的秘密位置**正好相反**：
+      #      remote.<name>.url       秘密在**值**里（`https://user:TOKEN@host`）
+      #      url.<base>.insteadOf    秘密在**键名**里（`url.https://TOKEN@host/.insteadof`），
+      #                              而它的值恰恰是干净的 `https://git-host/`
+      #    只判值 ⇒ 漏掉后者；只判键 ⇒ 漏掉前者。实测：只判值时
+      #    `url.https://ghp_…@git-host/.insteadof` 一条都报不出来。
+      if printf '%s' "$k" | grep -Eqi -- "$CRED_RE" || printf '%s' "$v" | grep -Eqi -- "$CRED_RE"; then
+        # 键名里的 userinfo（`url.https://<token>@host/.insteadof`）也要抹掉：
+        # 键名不是"值"，但它同样能装着密钥。
+        safe_k=$(printf '%s' "$k" | sed -E 's#://[^/@[:space:]]*@#://***@#g')
+        suspect="$suspect"$'\n'"$safe_k"
+        break
+      fi
+    done <<<"$(git config --local --get-all "$k" 2>/dev/null)"
+  done <<<"$url_names"
+fi
+
+all="$names"
+if [ -n "$suspect" ]; then
+  all="$all$suspect"
+fi
+
+if [ -n "$all" ]; then
   echo "::error::$CTX：.git/config 里有凭据配置。下面只列**键名**，不回显值："
-  printf '  %s\n' "$names"
+  printf '  %s\n' "$all" | sed '/^[[:space:]]*$/d'
   exit 1
 fi
 

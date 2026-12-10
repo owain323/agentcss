@@ -18,17 +18,146 @@
 
 ## [Unreleased]
 
+> **编号说明**：本节改动在源码注释里按修订号递增记为 **0.29.1**。
+> 若最终决定并入 0.29.0 重打标签，必须把源码注释里的 `0.29.1` 一并改成 `0.29.0`
+> —— 注释与本节对不上，比不做更糟（本仓已经吃过一次"注释给出走不通的顺序"的亏）。
+
+### Fixed — `mount()` / `destroy()` 的生命周期原本并不成立
+
+这一批不是文档问题，是**库的真缺陷**，而且全都不报错：`destroy()` 返回 `undefined`，
+调用方看起来一切正常，只是东西没被清掉。
+
+- **`Tabs` / `Accordion` 没有 `destroy()`**：两者的实例方法表里都没有它，于是
+  `mount('tabs' | 'accordion', el).destroy()` 走的是 `typeof instance.destroy === 'function'`
+  的假分支 ⇒ teardown 空转。实测：`tabs` 每 mount 一次在 `tabs__list`（**仍在文档里**的节点）
+  上留下 keydown×2 + click×1；`accordion` 留下 click×1。它们从未被摘，所以不是"延迟清理"，
+  是永久残留。补上 `destroy()` 后两处归零。
+- **`Popover.destroy()` 会把调用方的触发器从文档里删掉**：`attach()` 为了定位箭头，把
+  触发器**移动**进了自己新建的 `.popover-anchor`；`destroy()` 却直接 `anchor.remove()`。
+  实测：`destroy()` 之后 `document.getElementById('popBtn')` 返回 `null` —— 按钮没了。
+  现在先拆 anchor 再把触发器放回原位。
+- **`Toc` 的三个 window 监听永不摘除**：`Toc.init()` 返回的是**清理函数**
+  （`function () { removeEventListener × 3 }`），而 `mount` 的 `init` 分支只认
+  `instance.destroy` ⇒ 函数上没有这个属性 ⇒ teardown 空转。实测 window 上常驻
+  `scroll` / `resize` / `hashchange`。`init` 分支现在兼容函数返回。
+- **`mount('toc', el, opts)` 会把 `opts` 整包丢弃**：`Toc.init(opts)` 没有 `el` 形参，
+  原实现把 `el` 塞进 opts 位 ⇒ 调用方传的 `{ links, sections }` 静默失效
+  （默认选择器恰好有命中，所以"看起来是好的"）。新增 `init-opts` 模式。
+- **`mount('tooltip', el)` 什么都没挂上**：`Tooltip.attach(el, text, place)` 的第二个形参是
+  **文案字符串**，而 `mount` 直传 opts 包 ⇒ `mount('tooltip', el)` 得到 `undefined` 直接
+  return；`mount('tooltip', el, { text })` 得到对象 ⇒ 气泡显示 `[object Object]`。现在统一收口。
+- **toast 的 live region 建了永不摘**：`document.body.appendChild(region)` 一次之后没有任何
+  代码移除它 ⇒ `mount('overlay-toast').destroy()` 之后 body 上永久多一个空的
+  `.toast-region`。末条 toast 退场时一起摘（下次调用会自动补回来）。
+- **`flDismissable` 的 document 监听在 destroy 之后仍挂着**：核的 `shared.bound` 一旦置真
+  就永不复位，`destroy()` 只从栈里摘记录、不摘监听。于是"库已经没有任何弹层了，却仍在
+  每个点击的捕获阶段拦一道"。现在栈空即摘、并复位 `bound`（不复位会让**下一次**挂弹层
+  收不到 outside 点击 —— 那比泄漏更糟）。
+- **构造器自己打幂等标记**：`Tabs` / `Accordion` 的"同一 root 只允许一个实例"守卫原先只在
+  自动初始化里成立（`init()` 在构造**之后**赋值），`new Tabs(el)` / `mount('tabs', el)`
+  这条路上守卫恒为假。既然注释写的是"只允许一个实例"，就由构造函数自己兑现。
+
+### Fixed — 门禁自己不成立（假绿，比红更贵）
+
+- **`fw-mount` 从不检查 `destroy()` 到底清了什么**：原判据只有"无 pageerror / 无全局泄漏 /
+  `@layer` 生效 / 文案正确"四条，**"调用不抛错"被当成了"清理成功"**。上面那一整批缺陷
+  因此全是绿的。重写后每个用例判三件事：①**真的绑上了**（挂载后监听净增 ≥ N 或真多出节点，
+  防"夹具没绑上 ⇒ 零残留 ⇒ 假绿"）；②卸载后 document/window/body/仍在文档中的节点上的监听、
+  未清定时器、body/documentElement 子节点、body 的 class 与 style 逐项归零；③销毁后重挂
+  能绑上**同样数量**的监听。读数一律在**摘掉夹具之前**取（提前摘会把自己拆卸算成清理）。
+- **`fw-mount-rev` 的反向控制是空的**：它把**手搓的报告对象**喂给比较器 —— 能证明"比较器会报错"，
+  证明不了"量具在量"。现在起真浏览器、把 `runtime/mount.mjs` 的 `teardown()` 抹掉再跑同一套量具：
+  变异 A（抹整行）必须让 5 个组件变红；变异 B（只抹 `case 'construct'`）必须让 tabs/accordion 红
+  而 select 保持绿 —— 后者证明报错是**按组件**分的，不是一个"反正红了"的全局开关。
+  两处变异都会先断言"替换确实改动了文本"，改不动就当场失败（否则反向控制会退化成"什么都没变异，
+  然后很自然地绿了"）。因为要真起浏览器，`fw-mount-rev` 的层级从 `@static` 改为 `@component`。
+- **`locale-gate` 只比键与 `typeof`、不比文案值**：`en.mjs` 与 `en.js` 是**两条真实通路**
+  （ESM 使用者读前者，`<script>` 使用者读后者），两份文案可以不同而双双全绿。现在逐项比字符串，
+  函数则用一组探针参数**实际调用后比返回值**（不比 `toString()`：ES5 与 ES6 源码形态天然不同）。
+- **`assert-no-cred.sh` 查不出 URL 形态的凭据**：原判据只有 `credential.*` 与 `http.*.extraheader`，
+  于是 `remote.origin.url = https://user:TOKEN@host/repo.git` 完全查不出来 —— 那是"clone 带 token 的
+  URL 后忘了改"这种最常见的残留。新增 `remote.*.url`（秘密在**值**里）与 `url.*.insteadOf`
+  （秘密在**键名**里，值反而是干净的）两类，且**不能只按键名判**：`remote.origin.url` 在每个仓库
+  都存在，只按键名会恒红。打印键名前一律抹掉 userinfo。
+- **`check-all.sh --list-names` 数不出正确条数**：`| wc -l` 得到 295，真实门禁是 289，差的 6 行是横幅
+  与空行。设计上写了"横幅不参与解析"，所以 parity 没被骗，但任何用 `wc -l` 数门禁的人会被骗。
+  现在清单走 fd3、其余输出走 stderr，`| wc -l` 就是 289。
+- **`_common.scannable_files` 的兜底视野多一个文件**：`git worktree` 里的 `.git` 是**文件**
+  （含一条本机绝对路径），而 `walk_filtered` 只剪**目录**。于是兜底视野 1216、git 视野 1215，
+  差的正是 `.git` —— 内容门禁去读它会读到绝对路径。现在兜底也过 `is_artifact`，两侧都是 1215。
+- **`proper-noun-scan.py` 白名单漏了 `PureSelect`**：0.29.0 打 tag 的那个提交因此过不了自己的门禁
+  （扫描器把消费端示例里的导入别名当成项目私有命名）。这是"工具的那个已知问题"必须被证伪的反例。
+- **`gate-verdict-gate.py` 的剥源码器把「正则字面量」当字符串**：它只看 `"` `'` `` ` `` 三种起点，
+  于是 `/^\s*run\s+"([^"]+)"\s+(.*)$/` 这一行里的 `"` 被当成**字符串开头**，
+  一路吃到下一处 `"` —— 实测把 `run-gates.mjs` 从 **15502 字符剥成 3093 字符**，
+  `process.exit` 残留 **0 次**。后果不是漏一道，而是三道一起错：`run-gates-rev` 被判成
+  「不可能失败」（它其实会 `exit 1`），于是 `gate-verdict` 红在一道**有牙**的门禁上。
+  现在状态机按前一个有意义 token 区分「正则起点」与「除号」，并新增自检 ⑩⑪ 用**真的坏输入**
+  盯住它（反引号写在正则里 ⇒ 旧剥离器会把整份夹具吃成 `const q = /""`）。
+  顺带删掉 `lifecycle-gate.js` 里那条"把引号写成 `\x27 \x22` 躲开检测器"的约定 ——
+  **绕开量具的洞不是正确做法**，洞在原地时谁也不知道下一个踩进去的是哪个文件。
+- **`lifecycle-gate.js` 的判据绑在过期事实上**：起草时「Tabs / Accordion 没有公开 destroy」为真，
+  于是它断言"Tabs 没有公开 destroy"。补上 `destroy()` 之后同一条断言从"守一致性"变成
+  "守过期的记忆"，红得没错 —— 该改的是文档与判据。现在 `①b`（说没有的必须真没有）与
+  `①c`（构造形态的 destroy 必须挂在**原型**上，不能是内联核的对象成员）双向对称，
+  并新增 `⑥` 覆盖判据：文档四类分类必须认领源码里**每一个**组件，漏一个也红
+  （只判"一致"不判"覆盖"时，整行删掉某个组件反而全绿）。
+- **`facts` / `FRAMEWORKS` 里「全部 21 个组件 / 约 199 KB」两个数都是错的**：真值 **18 / 188.9 KB**
+  （`pure/index.mjs` + 18 个依赖 = 19 文件 / 193395 B）。错因是这两个数**手抄**。
+  现在 `mount` 能挂几个组件由 `runtime/mount.mjs` 的 `REGISTRY` **现算**（`_facts._mountable_count`，
+  两个独立计数交叉核对，不等就抛错），体积不再写进正文，统一指向生成物 `dist/COSTS.md`。
+  `CHANGELOG` 的 `个组件` 出现 84 次，所以声明形态**锚在这句话的后续词上** ——
+  用通用形态登记会把 83 处历史数字判成"写错了"。
+
+### 账本 / 基线（重录都带证据，不是"盖过去"）
+
+- **`size-baseline` 重录**：gzip 426.1 → **434.8 KB**（+2.03%，总量允许 21.3 KB）、
+  原始 1069.9 → **1087.5 KB**。8 个单文件超 1 KB 门限，逐文件拆开看增量构成：
+  `popover` raw +2876（代码 781 / 注释 2095）、`tabs` +2641（644 / 1997）、
+  `overlay` +2130（402 / 1728）、其余 5 个统一 +1287（264 / 1023 —— 同一段 `flDismissable`
+  的核被内联进 5 个组件）。**代码增量就是修复本体，注释增量是"为什么这么做"**，
+  后者不进 `dist/`（构建时剥注释）。
+- **视觉基线重录**：三套基线录于 `74d50bb`，此后两个提交已让渲染指纹过期
+  （`a659209` → `fb2680f`）。按门禁要求重录前先证明"没有盖掉视觉变化"：
+  重录前后 **116 / 116 张逐字节相同**（浅色 50 / 暗色 50 / RTL 16），
+  `_stamp.json` 是唯一变化的文件。
+- **`START-HERE.md` 组件表重建**（42 个组件）：表里的"必需 KB"是源码 gzip 实测值，
+  随本轮 JS 增长自动重算，不是手抄。
+- **`dist/COSTS.md` 重算**：`tokens` 源码版 gzip 24.8 → **25.0 KB**（该文件由脚本生成，
+  数字必须能被同一脚本复算）。
+
+### Fixed — MCP Server 的能力边界（调用者是远程模型，不是本机用户）
+
+- `agentcss_shot` / `agentcss_pdf` 现在**恒加** `--network-policy=strict`（原来默认 `off`：
+  一个远程模型可以借此抓内网/环回地址并把响应落盘）。
+- 文件路径默认限定在工作目录与系统临时目录（`AGENTCSS_MCP_ALLOW_ANY_PATH=1` 可显式放开），
+  参数不允许以 `-` 开头（原来可以借 `--out=...`、`--to=...` 走私 CLI 开关）。
+- 每个工具声明 `title` / `readOnlyHint` / `destructiveHint` / `openWorldHint`；每次调用有超时
+  上限；`initialize` 回声客户端受支持的协议版本（而不是硬写一个）。
+- 错误文本不再回显文件片段（原来 `readJSON` 失败会把文件内容前若干字符贴进错误消息）。
+
+### Changed
+
+- **benchmark 三个驱动统一到 `benchmark/_guard.mjs`**：出网强制 https（http 只在环回上放行，
+  否则 `Authorization: Bearer <key>` 会明文发出），上游错误体截断 400 字并抹掉密钥/Bearer/
+  `authorization` 字段（原来整包原样进 `summary.error`，会被打印并写进 results JSON）。
+- `llms.txt` 删掉与实测相反的 "no network" 说法，改为如实描述 MCP Server 自己强制的边界。
+
 ## [0.29.0] - 2026-12-10
 
 ### Added — 现代前端接入、零依赖 MCP Server 与跨平台工程体验
 
 - **可选 `@layer` 隔离导出（`agentcss/layered/*`）**：新增 `05-audit/build-layered.py` 从 `dist/` 生成 `layered/` 产物，统一包裹在 `@layer agentcss.tokens, agentcss.base, agentcss.components;` 中，接入 Tailwind / Bootstrap 等宿主样式时不再需要 `!important` 覆盖；默认 `dist/` 与源码保持逐字节不变（老旧 WebView 零影响）。配套 `layered` / `layered-rev` 门禁。
 - **纯净 ESM 入口（`agentcss/pure/*`）**：新增 `05-audit/gen-pure-esm.py` 直接基于去注释的 `dist/` 生成 `pure/*.mjs` 与 `pure/index.mjs`，通过隔离 Proxy 承接导出，导入后不在 `window` / `globalThis` 上新增任何全局键，并支持按需 tree-shaking；原 `agentcss/esm/*` 入口保持不变。配套 `pure-esm` / `pure-esm-rev` 门禁。
-- **统一生命周期包装（`agentcss/mount`）**：新增 `runtime/mount.mjs`（含 `runtime/mount.d.ts`），将 `create` / `construct` / `attach` / `direct` 四种组件接入形态统一为 `mount(name, el, opts) → { instance, destroy }`，其中 `destroy()` 保证幂等，并自动合并通过 `setLocale()` 设置的全局文案。配套 `pure-mount` / `pure-mount-rev` 与真浏览器实测门禁 `fw-mount` / `fw-mount-rev`。
+- **统一生命周期包装（`agentcss/mount`）**：新增 `runtime/mount.mjs`（含 `runtime/mount.d.ts`），将 `create` / `construct` / `attach` / `init` / `reveal` / `open` 等接入形态统一为 `mount(name, el, opts) → { instance, destroy }`，其中 `destroy()` 保证幂等，并自动合并通过 `setLocale()` 设置的全局文案。配套 `pure-mount` / `pure-mount-rev` 与真浏览器实测门禁 `fw-mount` / `fw-mount-rev`。
+  三条边界必须知道（否则会踩坑）：
+  - **整包，不是按需**：`mount` 从 `pure/index.mjs` 取组件，会把 `mount()` 支持的全部 18 个组件一起带进构建产物（只想要 `select` 就用 `agentcss/pure/select`，1 个模块；逐模块体积见 `dist/COSTS.md`）。
+  - **同一 `root` 只允许一个实例，且不可嵌套**：组件构造器在 `root` 上打 `xxxInstance` 标记，重复 `mount` 会拿回同一个实例（不会叠加监听）；已挂载的元素上再挂同组件不会生效。
+  - **`instance` 可能是 `undefined`**：`drawer` / `overlay-*` / `reveal` / `toc` 这几类没有"实例对象"概念，`instance` 是 `null` 或清理函数；**只依赖 `destroy()`**，不要读 `instance` 的字段。`tooltip` 的第二个参数是**文案字符串**（`mount('tooltip', el, '提示文字')`），不是 opts 包。
 - **内置英文文案包（`agentcss/locales/en`）**：新增 `locales/en.mjs`、`locales/en.js` 与 `locales/en.d.ts`，提供覆盖全部 12 个组件文案段的英文 `en` 预设及 `setLocale` / `getLocale`；默认行为仍为中文，不传参逐字不变。配套 `locale` / `locale-rev` 门禁验证与类型定义逐键同步。
-- **零依赖 stdio MCP Server（`npx agentcss mcp`）**：新增 `ai/mcp.js`，基于 Node 标准库实现 JSON-RPC 2.0 stdio MCP 服务，将 `components` / `pitfalls` / `tokens` / `icons` / `scaffold` / `check` / `validate` / `add` / `shot` / `pdf` 暴露为标准 MCP Tools，直接复用 `ai/cli.js --json` 内核与 0–6 退出码语义，Cursor / Claude Code / Antigravity 即插即用。配套 `mcp` / `mcp-rev` 门禁。
+- **零依赖 stdio MCP Server（`npx agentcss mcp`）**：新增 `ai/mcp.js`，基于 Node 标准库实现 JSON-RPC 2.0 stdio MCP 服务，将 `components` / `pitfalls` / `tokens` / `icons` / `scaffold` / `check` / `validate` / `add` / `upgrade` / `shot` / `pdf` 暴露为标准 MCP Tools（11 个），直接复用 `ai/cli.js --json` 内核与 0–6 退出码语义，Cursor / Claude Code / Antigravity 即插即用。配套 `mcp` / `mcp-rev` 门禁。
 - **跨平台 Node 门禁调度器与审计索引**：新增 `05-audit/run-gates.mjs`（`npm run gate:win` / `npm run gate:win:fast`）直接解析 `check-all.sh` 并在 Windows 原生运行，缺依赖时明确标为 `NOJUDGE`（退出码 3）；新增 `05-audit/gen-audit-index.py` 自动生成 `05-audit/INDEX.md` 分类索引。
-- **通用 OpenAI 兼容 Benchmark 驱动**：新增 `benchmark/openai-driver.mjs`（支持 `--model` / `--base-url` / `--api-key-env` / `--attempts` / `--dry-run`，使用 `os.tmpdir()` 跨平台）。
+- **通用 OpenAI 兼容 Benchmark 驱动**：新增 `benchmark/openai-driver.mjs`（支持 `--model` / `--base-url` / `--api-key-env` / `--attempts` / `--dry-run`，使用 `os.tmpdir()` 跨平台）。**这是开发期内部工具，不随 npm 包分发**（`package.json` 的 `files` 不含 `benchmark/`）——用它是维护者自己评模型的手段，不是使用者需要的能力。同目录 DeepSeek 驱动同理。
 
 ### Fixed — 文档与类型注释漂移校准
 

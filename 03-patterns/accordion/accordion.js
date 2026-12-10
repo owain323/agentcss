@@ -97,6 +97,10 @@
        构造器返回对象是 JS 合法行为，会覆盖 `this`，调用方拿到的就是旧实例。 */
     if (root && root.accordionInstance) return root.accordionInstance;
     this.root = root;
+    /* 标记由构造函数自己打（0.29.1）：原先只有 `init()` 才打，于是
+       `new Accordion(el)` / `mount('accordion', el)` 这条路上守卫恒为假 ——
+       注释说的"只允许一个实例"在 API 路径上并不成立，重复 mount 就叠 click。 */
+    if (root) root.accordionInstance = this;
     this.opts = opts || {};
     this.items = toArray(root.querySelectorAll('.accordion__item'));
     if (!this.items.length) return;
@@ -348,18 +352,35 @@
      */
     this.root.style.setProperty('--acc-dur', this.dur + 'ms');
 
-    this.root.addEventListener('click', function (e) {
+    /* 🔴 handler 必须存下来（0.29.1）。原先是匿名函数直传 ⇒ `destroy()` 里
+       没有引用可摘；而本类**根本没有 destroy**，于是 `mount('accordion', el)`
+       的 teardown 是空转：root 上一个 click 监听永久留存（而且 root 还在文档里）。
+       每 mount 一次叠一份 ⇒ 一次点击 toggle 两次（正是上面那条注释警告的现象）。 */
+    this._onClick = function (e) {
       var btn = closest(e.target, '.accordion__trigger');
       if (!btn || !self.root.contains(btn)) return;
       if (btn.getAttribute('aria-disabled') === 'true') return;
       var item = self.itemOf(btn);
       if (item) self.toggle(item);
-    });
+    };
+    this.root.addEventListener('click', this._onClick);
 
     // 🔴 键盘：Enter / Space —— **刻意不监听 keydown**。
     //    原生 <button> 本身就响应这两个键并触发 click，
     //    写了反而**双触发**（keydown toggle 一次 + click 又 toggle 一次）。
     //    这是「用原生控件」的又一处收益：**无障碍行为免费且必然正确**。
+  };
+
+  /* 🔴 destroy（0.29.1 新增）：摘掉本实例挂在 root 上的 click，并放开幂等标记。
+     与 Tabs.prototype.destroy 同形，理由也一样 —— 没有它，
+     `runtime/mount.mjs` 的 `construct` 分支判 `typeof instance.destroy` 恒不成立，
+     `handle.destroy()` 静默空转。 */
+  Accordion.prototype.destroy = function () {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    if (this.root && this._onClick) this.root.removeEventListener('click', this._onClick);
+    this._onClick = null;
+    if (this.root && this.root.accordionInstance === this) this.root.accordionInstance = null;
   };
 
   global.Accordion = Accordion;

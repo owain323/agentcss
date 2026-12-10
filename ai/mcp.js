@@ -11,17 +11,48 @@
  * Launch:
  *   npx agentcss mcp
  *   node ai/cli.js mcp
+ *
+ * ── 安全姿态（2026-12 复审后固定，改之前先读这段）─────────────────────────
+ * 这个进程跑在**别人的**客户端里，它的调用者是远程模型，不是本机用户。
+ * 所以每一条能力边界都必须在**这里**收紧，不能指望客户端自觉：
+ *
+ *   ① 网络：shot / pdf 一律追加 `--network-policy=strict`。
+ *      实测过的事故：不加时 policy=null ⇒ 完全不做策略，`agentcss_shot`
+ *      可以抓任意 URL（含 127.0.0.1 / 169.254.169.254 / 内网）并把 PNG
+ *      写到任意绝对路径 —— 一条 tools/call 就能做到。
+ *      本地 file:// 渲染不受影响（strict 对本地目标只挂 blockedPatterns）。
+ *   ② 路径：target / file / out / to / dir 默认限定在 **cwd 或 os.tmpdir()**
+ *      之内。跨出去需要显式设 `AGENTCSS_MCP_ALLOW_ANY_PATH=1` —— 这是给
+ *      "客户端自己知道在干什么"的场景留的出口，默认关闭。
+ *   ③ 参数：任何以 `-` 开头的值一律拒收。原因：buildCliArgs 把数组元素
+ *      原样推进 argv，`components: ['--to', <别的目录>, 'button']` 会让
+ *      CLI 取到**后出现的** --to，声明值与实际值分裂（实测可复现）。
+ *   ④ 时间：spawnSync 必带 timeout。本进程是单线程同步派发，一次挂住的
+ *      浏览器任务会让 initialize / ping 全部失联，客户端表现为 server 死亡。
+ *   ⑤ 能力声明：11 个工具全部带 annotations（readOnlyHint / destructiveHint），
+ *      写盘类必须 destructiveHint:true，否则客户端没有结构依据做确认门。
+ *   ⑥ 错误文本：上游 JSON.parse 的原文**不回显**（它会带出文件头 ~10 字节）。
  * ============================================================================ */
 'use strict';
 
 var fs = require('fs');
+var os = require('os');
 var path = require('path');
 var readline = require('readline');
 var cp = require('child_process');
 
 var CLI_PATH = path.join(__dirname, 'cli.js');
 var PKG_PATH = path.join(__dirname, '..', 'package.json');
+
+/* 声明支持的协议版本。客户端请求其中之一就回声，否则回我们自己的默认值
+   （MCP 规范允许这种降级，客户端据此决定是否继续）。 */
 var PROTOCOL_VERSION = '2024-11-05';
+var SUPPORTED_PROTOCOLS = ['2024-11-05', '2025-03-26', '2025-06-18'];
+
+/* 单次 CLI 调用的硬上界。取 15 分钟：比 shot(90s)/pdf(60+10s) 的自身超时
+   留了足够余量，同时保证一个挂死的调用不会永久占住整个 server。 */
+var TOOL_TIMEOUT_MS = 15 * 60 * 1000;
+
 
 function getVersion() {
   try {
@@ -188,8 +219,136 @@ var TOOLS = [
   }
 ];
 
+/* ── 能力声明（annotations）─────────────────────────────────────────────────
+ * 为什么放在这里而不是逐个写进上面的对象里：11 个工具散落在 150 行里，
+ * 逐个加等于给"下次新增工具时漏一个"留门。这里用一张表统一摊开 ——
+ * 新增工具却忘了登记，`05-audit/mcp-gate.js` 会直接判红（见 ③）。
+ *
+ * 语义（按 MCP 规范）：
+ *   readOnlyHint     true = 不改磁盘
+ *   destructiveHint  true = 会写/覆盖磁盘
+ *   openWorldHint    true = 可能访问外部网络（shot/pdf 可吃远程 URL）
+ */
+var ANNOTATIONS = {
+  agentcss_components: { title: '列出组件 / 取单个组件契约卡', readOnlyHint: true },
+  agentcss_pitfalls:   { title: '查组件的已知失败模式', readOnlyHint: true },
+  agentcss_tokens:     { title: '查设计令牌', readOnlyHint: true },
+  agentcss_icons:      { title: '搜内置图标', readOnlyHint: true },
+  agentcss_check:      { title: '按 agentcss 规则静态检查页面/JSON', readOnlyHint: true },
+  agentcss_validate:   { title: '按内置 schema 校验 JSON', readOnlyHint: true },
+  agentcss_scaffold:   { title: '生成最小可用的页面骨架', destructiveHint: true },
+  agentcss_add:        { title: '把组件 vendor 到目标目录', destructiveHint: true },
+  agentcss_upgrade:    { title: '按锁文件检查/应用升级', destructiveHint: true },
+  agentcss_shot:       { title: '渲染页面为 PNG 并报溢出/JS 错误', destructiveHint: true, openWorldHint: true },
+  agentcss_pdf:        { title: '导出 PDF 并按页数预算校验', destructiveHint: true, openWorldHint: true }
+};
+
+TOOLS.forEach(function (t) {
+  var a = ANNOTATIONS[t.name] || {};
+  t.annotations = {
+    title: a.title || t.name,
+    readOnlyHint: a.readOnlyHint === true,
+    destructiveHint: a.destructiveHint === true,
+    openWorldHint: a.openWorldHint === true
+  };
+  /* 只读工具重复调用结果不变，可以安全重试；写盘工具不声明，避免客户端
+     误判"重试无害"。 */
+  if (a.readOnlyHint === true) t.annotations.idempotentHint = true;
+});
+
+/* ── 参数与路径的硬边界 ─────────────────────────────────────────────────────
+ * 见文件头 ②③。这两个函数是**统一入口**：所有路径与所有透传值都过它们，
+ * 这样新增工具时只要用同一个 helper 就不会漏。
+ */
+function envAllowsAnyPath() {
+  var v = process.env.AGENTCSS_MCP_ALLOW_ANY_PATH;
+  return typeof v === 'string' && v !== '' && v !== '0' && v.toLowerCase() !== 'false';
+}
+
+function within(p, root) {
+  var rel = path.relative(root, p);
+  return rel === '' || (rel.slice(0, 2) !== '..' && !path.isAbsolute(rel));
+}
+
+/** 路径边界：默认只允许 cwd 与 os.tmpdir() 之内。返回 null 表示通过。 */
+function checkPathScope(label, value) {
+  if (envAllowsAnyPath()) return null;
+  var p = path.resolve(String(value));
+  if (within(p, process.cwd()) || within(p, os.tmpdir())) return null;
+  return label + ' 指向工作目录与系统临时目录之外：' + p
+    + '（确需跨目录请设 AGENTCSS_MCP_ALLOW_ANY_PATH=1）';
+}
+
+/** 值边界：拒收以 `-` 开头的值，杜绝"值被当成下一个 flag"。 */
+function checkNoFlagLike(label, value) {
+  if (typeof value === 'string' && /^-/.test(value)) {
+    return label + ' 不许以 - 开头（会被 CLI 当成参数）：' + JSON.stringify(value);
+  }
+  return null;
+}
+
+function checkValues(label, values) {
+  for (var i = 0; i < values.length; i++) {
+    var bad = checkNoFlagLike(label, values[i]);
+    if (bad) return bad;
+  }
+  return null;
+}
+
+/* 每个工具里"值是路径"的字段 / "值是普通字符串"的字段。分成两张表是因为
+   前者还要过目录边界，后者只过 flag 形态。 */
+var PATH_ARGS = {
+  agentcss_scaffold: ['out'],
+  agentcss_check: ['target'],
+  agentcss_validate: ['file'],
+  agentcss_add: ['to'],
+  agentcss_upgrade: ['dir'],
+  agentcss_shot: ['target', 'out'],
+  agentcss_pdf: ['target', 'out']
+};
+var TEXT_ARGS = {
+  agentcss_components: ['component', 'maturity'],
+  agentcss_pitfalls: ['component', 'scope', 'tag'],
+  agentcss_tokens: ['set'],
+  agentcss_icons: ['query', 'group'],
+  agentcss_scaffold: ['recipe', 'cssPrefix'],
+  agentcss_check: ['recipe', 'profile', 'medium'],
+  agentcss_validate: ['schema'],
+  agentcss_add: ['components'],
+  agentcss_shot: ['width'],
+  agentcss_pdf: ['paper', 'margin']
+};
+
+function isUrl(v) { return /^[a-z][a-z0-9+.-]*:\/\//i.test(v); }
+
+function validateArgs(toolName, a) {
+  var i, k, v, bad;
+  var paths = PATH_ARGS[toolName] || [];
+  for (i = 0; i < paths.length; i++) {
+    k = paths[i];
+    v = a[k];
+    if (typeof v !== 'string' || !v) continue;
+    bad = checkNoFlagLike(k, v);
+    if (bad) return bad;
+    if (isUrl(v)) continue;              /* URL 由网络策略管，不是文件路径 */
+    bad = checkPathScope(k, v);
+    if (bad) return bad;
+  }
+  var texts = TEXT_ARGS[toolName] || [];
+  for (i = 0; i < texts.length; i++) {
+    k = texts[i];
+    v = a[k];
+    if (Array.isArray(v)) { bad = checkValues(k, v); if (bad) return bad; }
+    else if (typeof v === 'string' && v) { bad = checkNoFlagLike(k, v); if (bad) return bad; }
+  }
+  return null;
+}
+
 function buildCliArgs(toolName, args) {
   var a = args || {};
+  var misuse = validateArgs(toolName, a);
+  if (misuse) return { error: misuse };
+
   var argv = [];
   switch (toolName) {
     case 'agentcss_components':
@@ -251,6 +410,10 @@ function buildCliArgs(toolName, args) {
       argv.push('shot', String(a.target), '--out', String(a.out));
       if (a.width) argv.push('--width=' + a.width);
       if (a.full) argv.push('--full');
+      /* ① 网络：不追加这一条就等于**完全不做策略**（policy=null ⇒ 不注入
+         blockedURLs、不加 chromeArgs），一条 tools/call 就能让远程模型抓
+         环回/内网 URL。别动这行。 */
+      argv.push('--network-policy=strict');
       break;
     case 'agentcss_pdf':
       if (!a.target || !a.out) return { error: 'missing required arguments: target and out' };
@@ -258,6 +421,7 @@ function buildCliArgs(toolName, args) {
       if (a.paper) argv.push('--paper=' + a.paper);
       if (a.margin) argv.push('--margin=' + a.margin);
       if (a.maxPages !== undefined) argv.push('--max-pages=' + a.maxPages);
+      argv.push('--network-policy=strict');   /* 同上，理由一字不差 */
       break;
     default:
       return { unknown: true, error: 'unknown tool: ' + toolName };
@@ -277,8 +441,35 @@ function invokeTool(toolName, args) {
   var res = cp.spawnSync(process.execPath, [CLI_PATH].concat(built.argv), {
     encoding: 'utf8',
     windowsHide: true,
-    maxBuffer: 16 * 1024 * 1024
+    maxBuffer: 16 * 1024 * 1024,
+    /* ④ 没有它就等于把 server 的生命交给了被调用方：本进程单线程同步派发，
+       一次挂住的渲染会让后续 initialize / ping 全部得不到响应。 */
+    timeout: TOOL_TIMEOUT_MS,
+    killSignal: 'SIGKILL'
   });
+
+  if (res.error && res.error.code === 'ETIMEDOUT') {
+    return {
+      isError: true,
+      content: [{ type: 'text', text: JSON.stringify({
+        ok: false,
+        error: {
+          kind: 'timeout',
+          message: toolName + ' 超过 ' + (TOOL_TIMEOUT_MS / 1000) + 's 未返回，已终止子进程'
+        }
+      }) }]
+    };
+  }
+  if (res.error) {
+    return {
+      isError: true,
+      content: [{ type: 'text', text: JSON.stringify({
+        ok: false,
+        error: { kind: 'internal', message: '无法启动 CLI：' + (res.error.code || res.error.message) }
+      }) }]
+    };
+  }
+
   var text = (res.stdout || '').trim() || (res.stderr || '').trim();
   if (!text) {
     text = JSON.stringify({ ok: false, error: { kind: 'internal', message: 'empty output from CLI (exit ' + res.status + ')' } });
@@ -303,11 +494,15 @@ function handleMessage(msg) {
   }
 
   if (method === 'initialize') {
+    /* 回声客户端请求的版本（若我们支持）。原来无条件回死值，
+       客户端拿到的和自己请求的不一致时会认为协商失败。 */
+    var asked = params && params.protocolVersion;
+    var agreed = SUPPORTED_PROTOCOLS.indexOf(asked) >= 0 ? asked : PROTOCOL_VERSION;
     return {
       jsonrpc: '2.0',
       id: id,
       result: {
-        protocolVersion: PROTOCOL_VERSION,
+        protocolVersion: agreed,
         capabilities: { tools: {} },
         serverInfo: { name: 'agentcss', version: getVersion() }
       }
@@ -323,6 +518,10 @@ function handleMessage(msg) {
     if (!params || typeof params.name !== 'string') {
       return { jsonrpc: '2.0', id: id, error: { code: -32602, message: 'Missing tool name' } };
     }
+    var fnArgs = params.arguments;
+    if (fnArgs !== undefined && (fnArgs === null || typeof fnArgs !== 'object' || Array.isArray(fnArgs))) {
+      return { jsonrpc: '2.0', id: id, error: { code: -32602, message: 'arguments must be an object' } };
+    }
     var found = false;
     for (var i = 0; i < TOOLS.length; i++) {
       if (TOOLS[i].name === params.name) { found = true; break; }
@@ -330,7 +529,7 @@ function handleMessage(msg) {
     if (!found) {
       return { jsonrpc: '2.0', id: id, error: { code: -32602, message: 'Unknown tool: ' + params.name } };
     }
-    return { jsonrpc: '2.0', id: id, result: invokeTool(params.name, params.arguments || {}) };
+    return { jsonrpc: '2.0', id: id, result: invokeTool(params.name, fnArgs || {}) };
   }
   return { jsonrpc: '2.0', id: id, error: { code: -32601, message: 'Method not found: ' + method } };
 }
@@ -357,4 +556,16 @@ function start() {
 }
 
 if (require.main === module) start();
-module.exports = { start: start, handleMessage: handleMessage, TOOLS: TOOLS, buildCliArgs: buildCliArgs };
+module.exports = {
+  start: start,
+  handleMessage: handleMessage,
+  TOOLS: TOOLS,
+  buildCliArgs: buildCliArgs,
+  /* 下面四个只给门禁用：05-audit/mcp-gate.js 要能直接验「超时真的被判成 timeout」
+     与「路径边界真的拦得住」，而不是去 grep 源码里有没有 timeout 字样的字符串。 */
+  invokeTool: invokeTool,
+  validateArgs: validateArgs,
+  TOOL_TIMEOUT_MS: TOOL_TIMEOUT_MS,
+  SUPPORTED_PROTOCOLS: SUPPORTED_PROTOCOLS,
+  ANNOTATIONS: ANNOTATIONS
+};

@@ -68,6 +68,8 @@ function Accordion(root, opts) {
 
 if (root && root.accordionInstance) return root.accordionInstance;
 this.root = root;
+
+if (root) root.accordionInstance = this;
 this.opts = opts || {};
 this.items = toArray(root.querySelectorAll('.accordion__item'));
 if (!this.items.length) return;
@@ -208,14 +210,23 @@ var self = this;
 
 this.root.style.setProperty('--acc-dur', this.dur + 'ms');
 
-this.root.addEventListener('click', function (e) {
+this._onClick = function (e) {
 var btn = closest(e.target, '.accordion__trigger');
 if (!btn || !self.root.contains(btn)) return;
 if (btn.getAttribute('aria-disabled') === 'true') return;
 var item = self.itemOf(btn);
 if (item) self.toggle(item);
-});
+};
+this.root.addEventListener('click', this._onClick);
 
+};
+
+Accordion.prototype.destroy = function () {
+if (this.destroyed) return;
+this.destroyed = true;
+if (this.root && this._onClick) this.root.removeEventListener('click', this._onClick);
+this._onClick = null;
+if (this.root && this.root.accordionInstance === this) this.root.accordionInstance = null;
 };
 
 global.Accordion = Accordion;

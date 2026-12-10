@@ -53,8 +53,18 @@ WHITELIST = {
     'FormValidationApi',
     # 类型文件里的公开接口名（DialogAction / DrawerOpenOptions 引用），非内部代号
     'DialogAction',
+    # 消费端代码示例里的**导入别名**（05-audit/pkg-resolve-gate.py 的 TS 探针写
+    # `import { Select as PureSelect } from '<pkg>/pure'`），用来演示"子路径导出
+    # 如何避开全局名冲突"。它是对 `pure/` 入口的说明性别名，不是本仓内部代号，
+    # 也不可能中性化——改成别的名字就不再表达"这是 pure 入口的那个 Select"。
+    # 2026-12 复审发现：0.29.0 正是漏了这一条，导致打 tag 的提交过不了自己门禁。
+    'PureSelect',
     # 语言 / 平台
     'JavaScript', 'TypeScript', 'CoffeeScript', 'WebAssembly', 'SemVer',
+    # DOM 标准全局（0.29.1）：framework-mount-smoke 的量具要 patch
+    # `EventTarget.prototype.addEventListener` 才能登记"谁在哪儿挂了什么监听"。
+    # 这是浏览器内置的接口名，不是本仓的任何代号。
+    'EventTarget',
     # 工具
     'GitHub', 'GitLab', 'Chrome', 'Firefox', 'Safari', 'Edge', 'Opera', 'LaserJet',
     # 宿主/产品名（2026-11-06 补）：README 里指向适配包时要点名宿主，

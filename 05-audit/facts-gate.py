@@ -244,6 +244,23 @@ def _mk_root(tmp, n=3):
     w('docs/ACCESSIBILITY.md', '# 无障碍\n\n采样页覆盖 %d 个组件。\n' % n)
     w('docs/GUIDANCE.md', '# 指南\n\n维护成本按 %d 个组件计。\n' % n)
     w('guide/accessibility.html', '<p>总览表：%d 个组件 demo。</p>\n' % n)
+    # 🔴 0.29.1：`mount.components` 事实从 runtime/mount.mjs 的 REGISTRY 现算，
+    #    CLAIMS 也在 FRAMEWORKS.md / CHANGELOG.md 上登记了它。
+    #    夹具必须把**这三样**都造出来 —— 否则 collect() 读不到源文件、
+    #    check_claims() 报「文件不存在」，自检变成在量夹具不完备，不是量判据。
+    #    「夹具要跟着事实来源一起长」是这道门禁的已知代价，写在这里免得下次再踩。
+    m = 2
+    w('runtime/mount.mjs',
+      'const REGISTRY = {\n'
+      '  alpha: { comp: () => Pure.Alpha, mode: \'create\' },\n'
+      '  beta: { comp: () => Pure.Beta, mode: \'construct\' },\n'
+      '};\n'
+      'export const MOUNTABLE_COMPONENTS = Object.freeze(Object.keys(REGISTRY));\n')
+    w('docs/FRAMEWORKS.md',
+      '# 框架\n\n- **整包，不是按需**：会把 `mount()` 支持的全部 %d 个组件\n'
+      '  一起带进产物。\n' % m)
+    w('CHANGELOG.md',
+      '# 变更\n\n- **整包，不是按需**：会把全部 %d 个组件一起带进构建产物。\n' % m)
     return tmp
 
 
@@ -508,6 +525,66 @@ def selftest():
         e = _facts.check_claims(tmp_readme, f) + _facts.check_listings(tmp_readme, f)
         check('S28 `stable **3**` / `beta **0**` 正确时保持绿', not e,
               '; '.join(m for _, m in e[:2]))
+
+    # ---- 0.29.1：mount.components（mount() 能挂几个组件）
+    # 这一组的重点是 S30/S31：证明那个数是**从 runtime/mount.mjs 现算**的，
+    # 不是又抄了一个常量 —— 抄常量正是它当初写错成 21 的原因。
+    with tempfile.TemporaryDirectory() as tmp:
+        _mk_root(tmp)
+        _edit(tmp, 'docs/FRAMEWORKS.md', '全部 2 个组件', '全部 3 个组件')
+        e = _facts.check_claims(tmp, _fresh(tmp))
+        check('S29 mount 组件数写错被抓', any('FRAMEWORKS mount' in m for _, m in e),
+              '; '.join(m for _, m in e[:2]))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        _mk_root(tmp)
+        _edit(tmp, 'runtime/mount.mjs',
+              "  beta: { comp: () => Pure.Beta, mode: 'construct' },",
+              "  beta: { comp: () => Pure.Beta, mode: 'construct' },\n"
+              "  gamma: { comp: () => Pure.Gamma, mode: 'open' },")
+        f = _fresh(tmp)
+        e = _facts.check_claims(tmp, f)
+        check('S30 REGISTRY 加一个键 ⇒ 事实变 3、原声明被抓',
+              f['mount']['components'] == 3
+              and any('FRAMEWORKS mount' in m and '写着 2' in m for _, m in e),
+              '算出来 %r；报错 %s' % (f['mount']['components'],
+                                     '; '.join(m for _, m in e[:2])))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        _mk_root(tmp)
+        # 值的写法改成多行 ⇒ 读法里 `\{\s*comp` 的 `\s*` 跨行，所以**仍然数得对**。
+        # （第一版这条用例断言"必须抛错" —— 断言错了，量具没错：
+        #   多行值本来就该数出来，抛错反而是脆。）
+        _edit(tmp, 'runtime/mount.mjs',
+              "  alpha: { comp: () => Pure.Alpha, mode: 'create' },",
+              "  alpha: {\n    comp: () => Pure.Alpha,\n    mode: 'create',\n  },")
+        try:
+            n_got = _facts.collect(tmp)['mount']['components']
+            ok31 = (n_got == 2)
+            detail = '算出 %r（应为 2）' % n_got
+        except Exception as exc:                            # noqa: BLE001
+            ok31 = False
+            detail = '多行值就抛错了：%s: %s' % (type(exc).__name__, exc)
+        check('S31 REGISTRY 值写成多行 ⇒ 仍能正确数出（不脆）', ok31, detail)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        _mk_root(tmp)
+        # 同一个键的值里**嵌套**一个含 `comp:` 的对象 ⇒ 键数 2，而 `comp:`
+        # 计数 3 ⇒ 两个独立计数交叉核对必须当场抛错，不许挑一个当答案。
+        # （第一版写的是 `comp2:` —— 那个键名压根不匹配 `\bcomp\s*:`，
+        #   两个计数都还是 2，用例在测自己而无牙。）
+        _edit(tmp, 'runtime/mount.mjs',
+              "  alpha: { comp: () => Pure.Alpha, mode: 'create' },",
+              "  alpha: { comp: () => Pure.Alpha, nested: { comp: () => X },"
+              " mode: 'create' },")
+        try:
+            n_got = _facts.collect(tmp)['mount']['components']
+            ok32 = False
+            detail = '没抛错，算出了 %r（挑了一个计数当答案）' % n_got
+        except Exception as exc:                            # noqa: BLE001
+            ok32 = 'REGISTRY' in str(exc) or '键数' in str(exc)
+            detail = '%s: %s' % (type(exc).__name__, exc)
+        check('S32 两个独立计数不等 ⇒ 抛错（不许挑一个当答案）', ok32, detail)
 
     # ---- P1：pitfalls 字段类型（每条都要求"报清楚且不抛异常"）
     def _pit(name, mutate, want, label):

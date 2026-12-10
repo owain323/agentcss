@@ -50,8 +50,11 @@ const ref = useLib(
 );
 return <div ref={ref}>{/* 按 select 的 demo.html 写好 DOM */}</div>;
 
-// 例：Tabs（construct 形态；没有公开的 destroy，见下表——监听都在自己的元素上，随元素回收）
-const ref = useLib((el) => new (window as any).Tabs(el));
+// 例：Tabs（construct 形态；用自己的实例 destroy()，见下表）
+const ref = useLib(
+  (el) => new (window as any).Tabs(el),
+  (inst) => inst.destroy()
+);
 
 // 例：Tooltip（attach 形态；摘除走 Tooltip.detach，不是实例方法）
 const ref = useLib(
@@ -66,9 +69,9 @@ Vue 同理：`onMounted` 里挂、`onBeforeUnmount` 里卸。
 
 | 全局 | 卸载 |
 |---|---|
-| `Select` `Combobox` `Dropdown` `Tree` `Popover` `Pagination` `Nav` `Upload` `ShellNav` `FormValidation` | 实例的 `destroy()`（有 `document` 级监听，不摘会越挂越多） |
+| `Select` `Combobox` `Dropdown` `Tree` `Popover` `Pagination` `Nav` `Upload` `ShellNav` `FormValidation` `Tabs` `Accordion` | 实例的 `destroy()`（幂等，可重复调）。前 10 个挂着 `document` 级监听，不摘会越挂越多；`Tabs` / `Accordion` 的监听在自己的元素上，但 `destroy()` 还会清掉 `root.xxxInstance` 标记 —— 不清的话同一个元素再 `mount` 会拿回**已死**的实例 |
 | `Tooltip` | `Tooltip.detach(el)`（静态方法，不是实例方法） |
-| `Tabs` `Accordion` `DateRange` | **没有公开的 `destroy`，也不需要**：监听都挂在自己的元素上（`document` 上只有一条 `DOMContentLoaded` 自动初始化），元素随框架卸载就一起回收（别在框架外另存它的引用） |
+| `DateRange` | **没有公开的 `destroy`，也不需要**：监听都挂在自己的元素上（`document` 上只有一条 `DOMContentLoaded` 自动初始化），元素随框架卸载就一起回收（别在框架外另存它的引用） |
 | `Overlay` `Drawer` | 直接调用形态，返回 `{ el, close }`：用 `close()` 关掉即清理，没有 `destroy` |
 
 ---
@@ -102,6 +105,17 @@ handle.destroy(); // 全部组件统一为幂等 destroy()
 import 'agentcss/esm/select';     // 逐个按需引入，体积最小
 import { Select } from 'agentcss/esm';   // 聚合入口：整包收下，不会摇树（见 API.md）
 ```
+
+`mount()` 有三条边界，不知道就会踩：
+
+- **整包，不是按需**：它从 `pure/index.mjs` 取组件，所以会把 `mount()` 支持的全部 18 个组件
+  一起带进产物。只要 `select` 就写 `import { Select } from 'agentcss/pure/select`
+  —— 那是 1 个模块，与整包的体积比见 `dist/COSTS.md`（那儿的数字是生成物，不是手抄）。
+- **同一元素只允许一个实例，且不可嵌套**：组件在元素上打 `xxxInstance` 标记，重复 `mount`
+  会拿回同一个实例（不会叠加监听）。已经挂过的元素再挂同组件是**无操作**，不是"再挂一层"。
+- **`handle.instance` 可能是 `null` 或一个清理函数**：`drawer` / `overlay-*` / `reveal` /
+  `toc` 没有"实例对象"这个概念。**只依赖 `handle.destroy()`**，不要去读 `instance` 的字段。
+  另外 `tooltip` 的第二个参数是**文案字符串**（`mount('tooltip', el, '提示文字')`），不是 opts 包。
 
 不走 npm、直接拷文件进项目时，用 `npx agentcss ai add <组件…> --to <目录>`：
 它生成的 `index.js` 就是一串 `import "./…js"` 副作用引入，打包器直接吃。

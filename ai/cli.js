@@ -69,7 +69,15 @@ function readJSON(file, fromUser) {
   try {
     return JSON.parse(txt);
   } catch (e) {
-    var malformed = new Error(file + ' 不是合法 JSON：' + e.message);
+    /* 🔴 上游 e.message 会把**文件内容片段**带出来。Node 20+ 的
+       `Unexpected token 'r', "root:x:0:0"... is not valid JSON` 里，引号里那
+       十来个字节就是文件头。`--json` 输出会被 MCP 客户端原样转给远程模型
+       ⇒ 等于开了一条"按 ~10 字节为单位读任意文件"的通道（2026-12 复审实测
+       复现）。所以只留结构性描述，去掉所有引号包裹的内容片段。 */
+    var why = String((e && e.message) || '语法错误')
+      .replace(/"(?:[^"\\]|\\.)*"/g, '…')
+      .slice(0, 160);
+    var malformed = new Error(file + ' 不是合法 JSON：' + why);
     malformed.kind = fromUser ? 'usage' : 'internal';
     throw malformed;
   }

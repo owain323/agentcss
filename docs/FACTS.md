@@ -45,6 +45,7 @@
 | F9 | 开发依赖数 | `package.json` → `devDependencies` | `len()` | `dependencies.dev` | 无数字声明 | — |
 | F10 | 版本号 | `VERSION`（并与 `package.json.version` 互校） | 读文件 + 比对 | `version` | **版本戳**（不是计数）：`llms-full.txt` 头部、`docs/ACCESSIBILITY.md`、每个 `guide/*.html` 页脚 | `bump-version.py --check` + `doc-facts-gate.py`；`facts-gate` 只做 `VERSION` ↔ `package.json` 互校 |
 | F11 | CLI 子命令数 | `ai/cli.js` → `module.exports.CMDS` | `node -e` 取 `Object.keys()` | `cli.subcommands` | 无数字声明（`llms.txt` 列命令，不报个数） | — |
+| F12 | `mount()` 能挂的组件数 | `runtime/mount.mjs` → `const REGISTRY = {…}` 的键 | 行锚点 `键: { comp:` 计数，**并与 `comp:` 出现次数交叉核对**（不等即抛错） | `mount.components` | **数字**：`docs/FRAMEWORKS.md` 与 `CHANGELOG.md` 的"全部 N 个组件（一起带进产物）" | ③ |
 
 ### 1.1 三种"没有数字声明"要分清楚
 
@@ -56,8 +57,14 @@
 | 只有生成物在用、生成物本身派生 | F10 版本戳 | 生成器从 `VERSION` 取，天然同源；另有 `bump-version` 兜手写文档 |
 | 真的没有对外声明 | F4 / F5 / F6 / F9 / F11 | 无。**这是已知空白，不是已覆盖** |
 
-> ⚠️ 不要因为"11 项都提取了"就说"11 项都被校验了"。
-> 提取覆盖 11 项；**声明校验只覆盖 F1 / F2 / F3 / F7 四项的数字形态，外加 F8 的结构约束**。
+> ⚠️ 不要因为"12 项都提取了"就说"12 项都被校验了"。
+> 提取覆盖 12 项；**声明校验只覆盖 F1 / F2 / F3 / F7 / F12 五项的数字形态，外加 F8 的结构约束**。
+
+> 🔴 F12 是 0.29.1 补登记的一条，它的来历值得记一笔：
+> `docs/FRAMEWORKS.md` 与 `CHANGELOG.md` 都写过"全部 **21** 个组件 / 约 **199** KB"，
+> 而真值是 **18 / 188.9 KB** —— 两个数都是**手抄**的，所以抄错了没人拦。
+> 现在组件数从 `REGISTRY` 现算（F12），体积不再写在正文里，统一指向生成物
+> `dist/COSTS.md`（由 `dist-cost-gate.py` 复算）。**能算的不抄，抄的必然漂。**
 
 ---
 

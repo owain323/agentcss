@@ -20,6 +20,22 @@ fi
 [ -z "${NODE_DIR:-}" ] && NODE_DIR=node
 [ -x "$NODE_DIR/node" ] && export PATH="$NODE_DIR:$PATH"
 
+# 🔴 --list-names 只让**机器可读的行**走 stdout（0.29.1）。
+#   动机是实测踩到的：`bash check-all.sh --list-names | wc -l` 得到 **295**，
+#   而真实门禁数是 **289** —— 差的 6 行是横幅（"跳过本地静态服务"之类）与空行。
+#   设计上确实写了"前缀是给解析方用的锚，横幅不参与"，所以 parity 没被骗；
+#   但**任何用 wc -l 数门禁的人（包括我）会被骗**。一个"权威清单出口"数不出
+#   正确数字，那它就不算权威。
+#   ⇒ 先把 fd3 接到真正的 stdout，再把本脚本所有常规输出赶到 stderr；
+#     最后打印清单时显式写 >&3。这样 `| wc -l` 就是门禁条数。
+#   ⚠️ 这一步必须放在**参数解析之前**：下面那段环境探测（node/npm/python 横幅）
+#      在解析之前就会往 stdout 打一行 —— 晚一步就会漏掉它，
+#      于是 `wc -l` 变成 290 而不是 289（差的正是那一行）。
+#      所以这里先做一次**预扫描**，真正的 LIST_NAMES 仍由下面的 case 赋值。
+case " $* " in
+  *" --list-names "*) exec 3>&1 1>&2 ;;
+esac
+
 # 🔴 前置探测（2026-11-05 加 · 本轮外部评审 F6）
 #   评审在另一台机器上跑 fast 档，拿到 8 条失败，其中 5 条是 `WinError 2`
 #   —— python 调 node 时找不到可执行文件，日志里是一段 Python traceback。
@@ -173,6 +189,7 @@ _T0=$(date +%s)
 #   从来没有人真的跑过一次 `npm publish`。
 #
 #   ⇒ 命令行参数优先于环境变量，两者等价。
+LIST_NAMES="${LIST_NAMES:-0}"
 for _arg in "$@"; do
   case "$_arg" in
     --fast)      MODE=fast ;;
@@ -189,6 +206,12 @@ for _arg in "$@"; do
     # 并发执行（0.11.15）：默认 4 路；--serial 回到逐条，用于排查"并发才出现"的怪问题。
     --serial)    PARALLEL=1 ;;
     --parallel=*) PARALLEL="${_arg#--parallel=}" ;;
+    # 🔴 2026-12（复审 P1）：只打印**注册了哪些门禁**，一条都不执行。
+    #   为什么必须有：`05-audit/run-gates.mjs` 用正则解析这个脚本来自建队列，
+    #   而循环注册（`for g in …; do run "$g"`）它解析不了 —— 于是 **16 道门禁
+    #   在 Windows 路径上被静默丢掉，且仍退出 0**。真实数 287，它只解析到 271。
+    #   ⇒ 给一个权威清单出口，让门禁可以机械比对，而不是靠人记住两个运行器的差异。
+    --list-names) LIST_NAMES=1 ;;
   esac
 done
 MODE="${MODE:-full}"
@@ -762,6 +785,8 @@ echo ""
 #     与用户本地的 dev server 抢端口、且让"秒级"档多花约 1 秒。
 if [ "$MODE" = "fast" ] || [ "$MODE" = "precommit" ]; then
   echo "=== 跳过本地静态服务（MODE=$MODE 不需要浏览器）==="
+elif [ "$LIST_NAMES" = "1" ]; then
+  echo "=== 跳过本地静态服务（--list-names 只列清单，不执行）==="
 else
 echo "=== 启动本地静态服务（Python 与浏览器门禁都要用）==="
 # 🔴 修：门禁脚本**自己保证**服务在跑。
@@ -1582,6 +1607,13 @@ run "orphan-rev"  $PY 05-audit/orphan-gate.py --selftest
 run "audit-index"     $PY 05-audit/gen-audit-index.py --check
 run "audit-index-rev" $PY 05-audit/gen-audit-index.py --selftest
 run "run-gates-rev"   @static node 05-audit/run-gates.mjs --selftest
+# 🔴 2026-12（复审 P1）：两个运行器必须是**同一批**门禁。
+#   这条缺口在发现前没人量过差集 —— run-gates 静默漏了 16 道循环注册的门禁
+#   （a11y / viewport / states / refs / motion / switch / dark-gate / hardcode-gate …），
+#   而且退出码仍是 0。判据走 `check-all.sh --list-names`（权威注册清单）
+#   与 `run-gates --list` 的双向比对，任一方向多/少都红。
+run "run-gates-parity"     @static node 05-audit/run-gates-parity.js
+run "run-gates-parity-rev" @static node 05-audit/run-gates-parity.js --selftest
 # 可选 @layer 产物与英文文案包（0.29.0）
 run "layered"         $PY 05-audit/build-layered.py --check
 run "layered-rev"     $PY 05-audit/build-layered.py --selftest
@@ -1597,7 +1629,13 @@ run "mcp"             @static node 05-audit/mcp-gate.js
 run "mcp-rev"         @static node 05-audit/mcp-gate.js --selftest
 # 真浏览器框架挂载/卸载生命周期冒烟（0.29.0）
 run "fw-mount"        @component node 05-audit/framework-mount-smoke.js
-run "fw-mount-rev"    @static node 05-audit/framework-mount-smoke.js --selftest
+# 🔴 必须是 @component（0.29.1 从 @static 改）。反向控制**真的起浏览器**，
+#   把 runtime/mount.mjs 的 teardown 抹掉再跑同一套量具，要求它变红。
+#   0.29.0 的 --selftest 是 @static：它只把手搓的报告对象喂给比较器，
+#   能证明"比较器会报错"，证明不了"量具在量"——而当时量具根本没量 destroy。
+#   代价：Windows 的 gate:win:fast 不再跑这道（那边没有浏览器矩阵），
+#   MODE=full 仍然照跑。宁可少一处覆盖，也不要一个证明不了自己的反向控制。
+run "fw-mount-rev"    @component node 05-audit/framework-mount-smoke.js --selftest
 # 版本四处一致（VERSION / package.json / package-lock ×2 / CHANGELOG）。
 # 与 release-gate 判据重叠但**入口不同**：这个给的是"哪一处不一致"的定位，
 # 而 release-gate 给的是"发布前还缺什么"。两者都要，不是重复。
@@ -1626,6 +1664,20 @@ run "selftest-all"  @serial $PY 05-audit/selftest-all.py
 #                「RC=0 但输出说跑不起来 ⇒ 必须判红」（判据 ④）。
 run "selftest-all-rev" @serial $PY 05-audit/selftest-all.py --selftest
 # ---------------------------------------------------------------------------
+# 🔴 权威清单出口（--list-names）：到这里所有门禁都已注册完毕，一条都没执行。
+#    `05-audit/run-gates-parity.js` 拿它和自己解析出来的集合做双向比对，
+#    这样"两个运行器跑的不是同一批门禁"这件事会当场变红，而不是静默。
+if [ "$LIST_NAMES" = "1" ]; then
+  # 输出 `GATE<TAB>kind<TAB>name`：前缀是给解析方用的锚，日志里的横幅不参与。
+  # parity 只比对 run|report（skip 是环境相关，换一台机器就会变，拿它做相等断言必红）。
+  _ln=0
+  for ((_ln = 0; _ln < ${#T_NAME[@]}; _ln++)); do
+    [ "${T_KIND[$_ln]:-}" = echo ] && continue
+    printf 'GATE\t%s\t%s\n' "${T_KIND[$_ln]:-}" "${T_NAME[$_ln]}" >&3
+  done
+  exit 0
+fi
+
 cp -f "$COST_FILE" "$OLD_COST" 2>/dev/null || : > "$OLD_COST"
 : > "$COST_FILE"
 flush_all

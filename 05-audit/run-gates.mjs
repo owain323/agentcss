@@ -69,43 +69,97 @@ function parseCheckAll(src) {
   }
 
   const gates = [];
+  const unparsed = [];            /* 名字无法静态展开的 run 行 —— 必须嚷出来 */
   const lines = src.split(/\r?\n/);
   const runRe = /^\s*(?:(\w+=\S+)\s+)*run(?:_report)?\s+"([^"]+)"\s+(.*)$/;
+  /* 🔴 2026-12（复审 P1）：check-all.sh 里有两处
+   *      for g in states refs a11y …; do run "$g" $PY "05-audit/$g.py" …; done
+   *    原实现 `if (name.includes('$')) continue;` 把这两族**整批静默丢掉**
+   *    （真实 287 道，这里只解析到 271），而且退出码仍是 0。
+   *    后果：Windows 的 gate:win / gate:win:fast 少跑 a11y / viewport / states /
+   *    dark-gate / hardcode-gate 等 16 道，报告却是"通过"。
+   *    ⇒ 现在：能静态展开的循环按词展开成具体门禁；展不开的进 unparsed，
+   *      由 main() 判 NOJUDGE（退出 3），绝不再"跳过 + 绿"。
+   */
+  const forRe = /^\s*for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;]+?)\s*;?\s*do\b/;
+  const doneRe = /^\s*done\s*$/;
+  const loops = [];               /* 栈：[{ name, words, resolvable }] */
+
+  const subst = (text, binding) =>
+    text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (all, a, b) => {
+      const k = a || b;
+      return Object.prototype.hasOwnProperty.call(binding, k) ? binding[k] : all;
+    });
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^\s*#/.test(line)) continue;
+    const trimmed = line.trim();
+    if (!trimmed || /^\s*#/.test(line)) continue;
+
+    const fm = trimmed.match(forRe);
+    if (fm) {
+      const words = fm[2].trim().split(/\s+/).filter(Boolean);
+      /* 词表里出现 $ 或反引号 ⇒ 无法离线求值（例如 for g in $LIST） */
+      const resolvable = words.length > 0 && words.every((w) => !/[$`]/.test(w));
+      loops.push({ name: fm[1], words, resolvable });
+      continue;
+    }
+    if (doneRe.test(trimmed)) { if (loops.length) loops.pop(); continue; }
+    if (trimmed === 'do') continue;
+
     const m = line.match(runRe);
     if (!m) continue;
-    const name = m[2];
-    if (name.includes('$')) continue;
     let rest = m[3].trim();
     // Handle line continuations with trailing backslash
     while (rest.endsWith('\\') && i + 1 < lines.length) {
       rest = rest.slice(0, -1).trim() + ' ' + lines[++i].trim();
     }
-    // Strip trailing inline shell comments not inside quotes
-    const tokens = tokenizeShell(rest);
-    if (tokens.length === 0) continue;
 
-    let layer = null;
-    const cleanTokens = [];
-    for (const t of tokens) {
-      if (t === '@component') { layer = 'component'; continue; }
-      if (t === '@static') { layer = 'static'; continue; }
-      if (t === '@serial') { continue; }
-      cleanTokens.push(t);
-    }
-    if (!layer) {
-      const joined = cleanTokens.join(' ');
-      if (/(node|puppeteer|playwright|with-server)/.test(joined)) {
-        layer = 'component';
-      } else {
-        layer = detectScriptLayer(cleanTokens);
+    /* 展开当前所在的所有可解析循环；只要有一层展不开，就把整批记为 unparsed */
+    let combos = [{}];
+    let resolvable = true;
+    for (const l of loops) {
+      if (!l.resolvable) { resolvable = false; break; }
+      const next = [];
+      for (const b of combos) {
+        for (const w of l.words) next.push(Object.assign({}, b, { [l.name]: w }));
       }
+      combos = next;
     }
-    gates.push({ name, layer, tokens: cleanTokens, raw: rest });
+    if (!resolvable) {
+      unparsed.push(m[2] + '  (在无法静态展开的 for 循环里)');
+      continue;
+    }
+
+    for (const binding of combos) {
+      const name = subst(m[2], binding);
+      if (/\$/.test(name)) { unparsed.push(name); continue; }
+      const expanded = subst(rest, binding);
+
+      // Strip trailing inline shell comments not inside quotes
+      const tokens = tokenizeShell(expanded);
+      if (tokens.length === 0) continue;
+
+      let layer = null;
+      const cleanTokens = [];
+      for (const t of tokens) {
+        if (t === '@component') { layer = 'component'; continue; }
+        if (t === '@static') { layer = 'static'; continue; }
+        if (t === '@serial') { continue; }
+        cleanTokens.push(t);
+      }
+      if (!layer) {
+        const joined = cleanTokens.join(' ');
+        if (/(node|puppeteer|playwright|with-server)/.test(joined)) {
+          layer = 'component';
+        } else {
+          layer = detectScriptLayer(cleanTokens);
+        }
+      }
+      gates.push({ name, layer, tokens: cleanTokens, raw: expanded });
+    }
   }
-  return { precommit, gates };
+  return { precommit, gates, unparsed };
 }
 
 function tokenizeShell(str) {
@@ -222,13 +276,31 @@ function runGate(gate, envTools) {
 
 function selftest() {
   const src = fs.readFileSync(CHECK_ALL, 'utf8');
-  const { precommit, gates } = parseCheckAll(src);
+  const { precommit, gates, unparsed } = parseCheckAll(src);
   if (precommit.size < 5) {
     console.error('  [FAIL] selftest: failed to parse _precommit_has from check-all.sh');
     process.exit(1);
   }
-  if (gates.length < 100) {
+  /* 有展不开的循环 ⇒ 直接红。这是本次修的核心：静默少跑 16 道比红更坏。 */
+  if (unparsed.length > 0) {
+    console.error('  [FAIL] selftest: ' + unparsed.length + ' 条 run 无法静态展开：\n    ' + unparsed.join('\n    '));
+    process.exit(1);
+  }
+  if (gates.length < 270) {
     console.error(`  [FAIL] selftest: parsed only ${gates.length} gates from check-all.sh`);
+    process.exit(1);
+  }
+  /* 循环展开的自检：合成一段 for g in a b; do run "$g" …; done，
+     必须解析出 2 条具体门禁（a / b），这样"展开逻辑坏掉"不会只靠真脚本兜底。 */
+  const synth = parseCheckAll('for g in alpha beta; do\n  run "$g" node 05-audit/_docclaims.py\n done\n');
+  const names = synth.gates.map((g) => g.name).sort().join(',');
+  if (names !== 'alpha,beta') {
+    console.error(`  [FAIL] selftest: 循环展开失效（得到 ${JSON.stringify(names)}，应为 "alpha,beta"）`);
+    process.exit(1);
+  }
+  const badSynth = parseCheckAll('for g in $LIST; do\n  run "$g" node x.js\n done\n');
+  if (badSynth.unparsed.length !== 1) {
+    console.error('  [FAIL] selftest: 无法静态展开的循环没有被登记为 unparsed');
     process.exit(1);
   }
   // Reverse control: synthetic failing gate MUST produce FAIL, not PASS
@@ -276,7 +348,7 @@ function main() {
   }
 
   const src = fs.readFileSync(CHECK_ALL, 'utf8');
-  const { precommit, gates } = parseCheckAll(src);
+  const { precommit, gates, unparsed } = parseCheckAll(src);
   const envTools = { python: detectPython(), bash: detectBash() };
 
   const selected = [];
@@ -302,10 +374,23 @@ function main() {
   }
 
   if (listOnly) {
-    const payload = { mode, total: gates.length, selected: selected.map(g => ({ name: g.name, layer: g.layer })), skipped: skipped.length };
+    const payload = {
+      mode,
+      total: gates.length,
+      selected: selected.map(g => ({ name: g.name, layer: g.layer })),
+      skipped: skipped.length,
+      unparsed
+    };
     if (asJson) console.log(JSON.stringify(payload, null, 2));
     else console.log(`mode=${mode} selected=${selected.length}/${gates.length}`);
-    process.exit(0);
+    /* 展不开的循环在这里也不许静默：清单不完整就等于清单是错的。 */
+    process.exit(unparsed.length > 0 ? 3 : 0);
+  }
+
+  if (unparsed.length > 0) {
+    console.error(`  [NOJUDGE] ${unparsed.length} 条 run 无法静态展开 —— 它们**没有**被跑：`);
+    for (const u of unparsed) console.error('    · ' + u);
+    console.error('  ⇒ 修 check-all.sh 的写法（改成显式 run 行），或让 run-gates 支持这种循环。');
   }
 
   if (!asJson) {
@@ -332,7 +417,7 @@ function main() {
     }
   }
 
-  const exitCode = fails > 0 ? 1 : nojudges > 0 ? 3 : 0;
+  const exitCode = fails > 0 ? 1 : (nojudges > 0 || unparsed.length > 0) ? 3 : 0;
   if (asJson) {
     console.log(JSON.stringify({
       ok: exitCode === 0,

@@ -171,9 +171,16 @@
 
   function Tabs(root, opts) {
     /* 🔴 同一 root 只允许一个实例 —— 理由同 accordion.js。
-       重复构造会让 keydown 监听叠两份：方向键按一次跳两格。 */
+       重复构造会让 keydown 监听叠两份：方向键按一次跳两格。
+       ⚠️ 0.29.1 修：这个守卫**原先只在自动初始化里成立**。
+          `init()` 是 `nodes[i].tabsInstance = new Tabs(...)`，也就是由**调用方**
+          在构造**之后**才打标记；而 `new Tabs(el)` / `mount('tabs', el)` 这条路上
+          标记从来没人打 ⇒ 守卫恒为假 ⇒ 同一个 root 上再 mount 一次就多叠 3 个监听
+          （实测：`listenerNet` 第一次 3，第二次 6）。
+          既然注释写的是"只允许一个实例"，就由构造函数自己兑现。 */
     if (root && root.tabsInstance) return root.tabsInstance;
     this.root = root;
+    if (root) root.tabsInstance = this;
     this.opts = opts || {};
     this.list = root.querySelector('[role="tablist"]');
     if (!this.list) return;
@@ -261,16 +268,21 @@
     }
     this.select(initial || this.tabs[0], false);
 
-    // 点击
-    this.list.addEventListener('click', function (e) {
+    /* 🔴 两个 handler 必须**存下来**（0.29.1）。
+       原先它们是以匿名函数直接传给 addEventListener 的 ⇒ 引用只存在于浏览器
+       内部 ⇒ `destroy()` 里**没有东西可摘**，`removeEventListener` 无从下手。
+       后果实测：`mount('tabs', el).destroy()` 之后，`tabs__list` 上仍留着
+       keydown ×2 + click ×1，且这个节点**还在文档里**（不是脱离的死重量）——
+       每 mount 一次叠一份，方向键按一次跳两格。 */
+    this._onClick = function (e) {
       var tab = closest(e.target, '[role="tab"]');
       if (!tab || !self.list.contains(tab)) return;
       if (!self.enabled(tab)) return;
       self.select(tab, false);
-    });
+    };
+    this.list.addEventListener('click', this._onClick);
 
-    // 键盘
-    this.list.addEventListener('keydown', function (e) {
+    this._onKey = function (e) {
       var tab = closest(e.target, '[role="tab"]');
       if (!tab) return;
       var k = e.key;
@@ -285,8 +297,37 @@
         e.preventDefault();
         self.select(tab, false);
       }
-    });
+    };
+    this.list.addEventListener('keydown', this._onKey);
   };
+
+  /* 🔴 destroy（0.29.1 新增）：把 mount 的 teardown 从"空转"变成真的
+     ------------------------------------------------------------------
+     缺了它，`runtime/mount.mjs` 里 `construct` 分支的
+     `if (typeof instance.destroy === 'function') instance.destroy()` 恒不成立
+     ⇒ `handle.destroy()` 是个空函数，而且**不报错**。
+     门禁把"没抛错"当成了"清理成功"，于是这道门禁一直是绿的（见
+     `05-audit/framework-mount-smoke.js` 的 --selftest 反向控制）。
+
+     摘三样东西，都是本实例自己挂的：
+       ①② list 上的 click / keydown（bind 里存的引用）
+       ③   roving 核在同一个 list 上挂的 keydown（核的 destroy 负责摘）
+     然后清掉 `root.tabsInstance`：不清的话，同一个 root 再 mount 一次会
+     从守卫里拿回**这个已销毁的实例**（监听全没了，键盘失灵，且没有任何报错）。 */
+  Tabs.prototype.destroy = function () {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    if (this.list) {
+      if (this._onClick) this.list.removeEventListener('click', this._onClick);
+      if (this._onKey) this.list.removeEventListener('keydown', this._onKey);
+    }
+    this._onClick = null;
+    this._onKey = null;
+    if (this.roving && typeof this.roving.destroy === 'function') this.roving.destroy();
+    this.roving = null;
+    if (this.root && this.root.tabsInstance === this) this.root.tabsInstance = null;
+  };
+
 
   // 暴露
   global.Tabs = Tabs;

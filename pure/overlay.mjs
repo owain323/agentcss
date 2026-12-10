@@ -267,6 +267,10 @@ el.setAttribute('data-state', 'leaving');
 
 setTimeout(function () {
 if (el.parentNode) el.parentNode.removeChild(el);
+
+if (region && !region.children.length && region.parentNode) {
+region.parentNode.removeChild(region);
+}
 }, 220);
 }
 
@@ -322,7 +326,7 @@ var outside = opt.outside !== false;
 var when = opt.when || function () { return true; };
 var onDismiss = opt.onDismiss || function () {};
 
-var shared = window.__flDismiss || (window.__flDismiss = { stack: [], bound: false });
+var shared = window.__flDismiss || (window.__flDismiss = { stack: [], bound: false, handler: null });
 
 function isInside(node) {
 if (!node) return false;
@@ -363,6 +367,8 @@ if (escOn[j]) escOn[j].addEventListener('keydown', onKey);
 if (outside) shared.stack.push(rec);
 if (!shared.bound) {
 shared.bound = true;
+
+shared.handler = onDocClick;
 document.addEventListener('click', onDocClick, true);
 }
 
@@ -373,6 +379,12 @@ if (escOn[j]) escOn[j].removeEventListener('keydown', onKey);
 }
 var k = shared.stack.indexOf(rec);
 if (k >= 0) shared.stack.splice(k, 1);
+
+if (shared.bound && !shared.stack.length) {
+document.removeEventListener('click', shared.handler, true);
+shared.bound = false;
+shared.handler = null;
+}
 },
 };
 };

@@ -2,7 +2,7 @@
 
 > ⚠️ 生成物，勿手改 —— 由 `05-audit/gen-audit-index.py` 按当前目录内容生成，`--check` 会拦住漂移。
 
-当前共收录 **289** 个脚本（`.py` / `.js` / `.mjs` / `.sh`），按功能分为 6 类：
+当前共收录 **290** 个脚本（`.py` / `.js` / `.mjs` / `.sh`），按功能分为 6 类：
 
 | 分类 | 说明 | 数量 |
 |---|---|---|
@@ -11,7 +11,7 @@
 | [发版、打包与 CI 观测](#release) | release / publish / pack / nightly / baseline | 13 |
 | [实验与专题脚本](#experiment) | render-merge / zoom-merge / print-cost 等研究性脚本 | 11 |
 | [单测与辅助模块](#test) | unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块 | 20 |
-| [静态与浏览器门禁](#gate) | 其余专项验收与反向控制脚本 | 229 |
+| [静态与浏览器门禁](#gate) | 其余专项验收与反向控制脚本 | 230 |
 
 ## 门禁调度与入口 <a id="runner"></a>
 
@@ -110,7 +110,7 @@ unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块（共 20 个）。
 
 ## 静态与浏览器门禁 <a id="gate"></a>
 
-其余专项验收与反向控制脚本（共 229 个）。
+其余专项验收与反向控制脚本（共 230 个）。
 
 | 文件 | 简介 |
 |---|---|
@@ -233,7 +233,7 @@ unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块（共 20 个）。
 | `lockfile-source-gate.py` | lockfile-source-gate.py — `npm ci` 到底从哪台服务器下载依赖 |
 | `make-tiersnippet.py` | make-tiersnippet.py — 从 tokens.css 生成精简档 专用令牌文件 |
 | `maturity-gate.py` | maturity-gate.py — 组件成熟度阶梯门禁（M8） |
-| `mcp-gate.js` | mcp-gate.js — 校验 zero-dep MCP Server (`node ai/cli.js mcp`) 的协议与错误契约 |
+| `mcp-gate.js` | mcp-gate.js — 校验 zero-dep MCP Server (`node ai/cli.js mcp`) 的协议、能力声明 |
 | `md-inline-gate.py` | md-inline-gate.py — md-render 生成的单文件页，内联样式必须等于**当前**源文件 |
 | `md-links.py` | md-links.py — 文档里出现的**仓库路径必须存在** |
 | `md-render.py` | md-render.py — 内容渲染管线（Markdown → 自包含 HTML） |
@@ -291,6 +291,7 @@ unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块（共 20 个）。
 | `rtl-fix.py` | rtl-fix.py — 把物理方向属性批量改成逻辑属性（ I6） |
 | `rtl-geometry-gate.js` | rtl-geometry-gate.js — 「逻辑属性定位 + 物理位移」必须成对写 RTL 覆盖 |
 | `rtl-render.js` | rtl-render.js — RTL 的真实渲染判据 |
+| `run-gates-parity.js` | run-gates-parity.js — 两个运行器必须跑**同一批**门禁 |
 | `safe-listen.js` | safe-listen.js —— 起本地服务时避开 Chrome 的禁用端口 |
 | `scientific-plot-check.js` | const _canary = require('./_canary.js'); |
 | `scrollbar-check.js` | const _canary = require('./_canary.js'); |

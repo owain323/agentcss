@@ -219,6 +219,19 @@ def _walk_all(root):
         for fn in filenames:
             rel = os.path.relpath(os.path.join(dirpath, fn), root)
             rel = rel.replace(os.sep, '/')
+            # 🔴 `is_artifact` 必须在这里再判一次（0.29.1）。
+            #    walk_filtered 只剪 **dirnames** —— 而 `git worktree` 里的 `.git`
+            #    是**文件**（内容是 `gitdir: /path/to/.git/worktrees/<name>`），
+            #    它进的是 filenames，剪不掉。
+            #    后果不是"多扫一个文件"这么轻：
+            #      · 内容门禁会去读它，而它里面写着一条**本机绝对路径**
+            #        ⇒ leak-scan / 凭据扫描这类门禁直接误报；
+            #      · 它不在 git 索引里，也不被 .gitignore 命中 ⇒ 兜底视野
+            #        比 git 视野**多一个文件**，与"两者应当等价"的假设不符。
+            #    实测：本仓在 worktree 里跑兜底，清单里就带着一条 `.git`。
+            #    ⚠️ 只判目录不够 —— `.git` 在这两种形态下都要消失。
+            if is_artifact(rel):
+                continue
             if pats and _ignored(rel, pats):
                 continue
             out.append(rel)

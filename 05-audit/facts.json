@@ -22,6 +22,9 @@
     "runtime": 0
   },
   "generatedBy": "05-audit/facts-gate.py --write",
+  "mount": {
+    "components": 18
+  },
   "pitfalls": {
     "byScope": {
       "component": 8,

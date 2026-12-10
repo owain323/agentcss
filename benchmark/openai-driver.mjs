@@ -15,6 +15,7 @@
  * ============================================================================
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { assertSafeBaseUrl, shortErr } from './_guard.mjs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -79,6 +80,11 @@ if (!apiKey) {
   process.exit(2);
 }
 
+/* 🔴 出网必须加密（判据在 benchmark/_guard.mjs，别在这里手抄一份）：
+   https 全放；http 只在 localhost / 127.x / [::1] 上放；其余直接退出 2。 */
+assertSafeBaseUrl(BASE_URL);
+
+
 function extractHtml(text) {
   const m = String(text || '').match(/```(?:html)?\s*\n([\s\S]*?)\n```/);
   return m ? m[1] : String(text || '');
@@ -101,7 +107,7 @@ async function callModel(prompt) {
       temperature: 0.7,
     }),
   });
-  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`API ${res.status}: ${shortErr(await res.text())}`);
   const d = await res.json();
   return d.choices?.[0]?.message?.content || '';
 }

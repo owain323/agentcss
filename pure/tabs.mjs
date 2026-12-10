@@ -142,6 +142,7 @@ function Tabs(root, opts) {
 
 if (root && root.tabsInstance) return root.tabsInstance;
 this.root = root;
+if (root) root.tabsInstance = this;
 this.opts = opts || {};
 this.list = root.querySelector('[role="tablist"]');
 if (!this.list) return;
@@ -221,14 +222,15 @@ break;
 }
 this.select(initial || this.tabs[0], false);
 
-this.list.addEventListener('click', function (e) {
+this._onClick = function (e) {
 var tab = closest(e.target, '[role="tab"]');
 if (!tab || !self.list.contains(tab)) return;
 if (!self.enabled(tab)) return;
 self.select(tab, false);
-});
+};
+this.list.addEventListener('click', this._onClick);
 
-this.list.addEventListener('keydown', function (e) {
+this._onKey = function (e) {
 var tab = closest(e.target, '[role="tab"]');
 if (!tab) return;
 var k = e.key;
@@ -238,7 +240,22 @@ if (self.manual) {
 e.preventDefault();
 self.select(tab, false);
 }
-});
+};
+this.list.addEventListener('keydown', this._onKey);
+};
+
+Tabs.prototype.destroy = function () {
+if (this.destroyed) return;
+this.destroyed = true;
+if (this.list) {
+if (this._onClick) this.list.removeEventListener('click', this._onClick);
+if (this._onKey) this.list.removeEventListener('keydown', this._onKey);
+}
+this._onClick = null;
+this._onKey = null;
+if (this.roving && typeof this.roving.destroy === 'function') this.roving.destroy();
+this.roving = null;
+if (this.root && this.root.tabsInstance === this) this.root.tabsInstance = null;
 };
 
 global.Tabs = Tabs;

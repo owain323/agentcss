@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertSafeBaseUrl, shortErr } from './_guard.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const apiKey = process.env.DEEPSEEK_API_KEY;
@@ -42,6 +43,10 @@ const attemptCount = parseInt(process.argv.find(a => a.startsWith('--attempts=')
 const TASK_FILTER = process.argv.find(a => a.startsWith('--tasks='))?.split('=')[1]?.split(',') || null;
 const MODEL = 'deepseek-chat';
 const API_URL = 'https://api.deepseek.com/chat/completions';
+/* 🔴 出网必须加密（判据在 benchmark/_guard.mjs，别手抄一份）：
+   这个常量将来若被改成可配、或手滑写成 http，这里当场退出 2，
+   而不是把 `Authorization: Bearer <key>` 明文发出去。 */
+assertSafeBaseUrl(API_URL, 'API_URL');
 
 // 读 llms.txt 作为 system prompt（agent 的信息面）
 const llmsTxt = readFileSync(join(ROOT, 'llms.txt'), 'utf8');
@@ -70,7 +75,9 @@ async function callDeepSeek(prompt) {
     }),
   });
   if (!res.ok) {
-    throw new Error(`API ${res.status}: ${await res.text()}`);
+    /* 🔴 上游错误体**必须**脱敏+截断：这条消息会打到 stdout 并写进
+       benchmark/models/*.json —— 上游回显请求头时会把密钥一起带进去。 */
+    throw new Error(`API ${res.status}: ${shortErr(await res.text(), apiKey)}`);
   }
   const d = await res.json();
   return d.choices[0].message.content;

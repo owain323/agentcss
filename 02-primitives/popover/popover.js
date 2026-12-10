@@ -22,7 +22,7 @@
     var when = opt.when || function () { return true; };
     var onDismiss = opt.onDismiss || function () {};
 
-    var shared = window.__flDismiss || (window.__flDismiss = { stack: [], bound: false });
+    var shared = window.__flDismiss || (window.__flDismiss = { stack: [], bound: false, handler: null });
 
     function isInside(node) {
       if (!node) return false;
@@ -65,6 +65,11 @@
     if (outside) shared.stack.push(rec);
     if (!shared.bound) {
       shared.bound = true;
+      /* 🔴 必须把 handler 记在 shared 上（0.29.1）：
+         `onDocClick` 是**每次调 flDismissable 都新建一个闭包**，所以
+         "解绑时随便拿一个 onDocClick 来 remove" 是错的 —— 引用不同 ⇒ 静默不摘。
+         记在这里，解绑时才拿得到当初真正挂上去的那一个。 */
+      shared.handler = onDocClick;
       document.addEventListener('click', onDocClick, true);
     }
 
@@ -75,6 +80,18 @@
         }
         var k = shared.stack.indexOf(rec);
         if (k >= 0) shared.stack.splice(k, 1);
+        /* 🔴 栈空了就把 document 上的监听摘掉（0.29.1）。
+           原先只摘栈、不摘监听 ⇒ `destroy()` 全部跑完，document 的**捕获阶段**
+           仍永久挂着一个 click 监听（实测：`t1` 之后 net +1，来源 `document click`）。
+           它不会随实例数增长（shared.bound 挡住重复注册），但它是"库已无任何
+           弹层，却仍在每个点击上拦一道" —— 资源没还，行为也不该留着。
+           ⚠️ 退栈后必须同时复位 bound，否则下次再挂弹层时守卫认为"还挂着"，
+             于是新栈永远收不到 outside 点击（静默失效，比泄漏更糟）。 */
+        if (shared.bound && !shared.stack.length) {
+          document.removeEventListener('click', shared.handler, true);
+          shared.bound = false;
+          shared.handler = null;
+        }
       },
     };
   };
@@ -246,14 +263,17 @@
     /* ---- 触发器 ---- */
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.setAttribute('aria-expanded', 'false');
-    trigger.addEventListener('click', function (e) {
+    /* 🔴 handler 存下来（0.29.1）：匿名函数摘不掉 ⇒ destroy 后触发器上
+       仍留着一个 click（节点在文档里，不是死重量）。 */
+    var onTriggerClick = function (e) {
       /* ⭐ 不要把它交给"外部点击"判定：触发器在浮层**外面**，
          但点它是"切换"不是"关闭"。dismissable 核的 `inside` 含 anchor，
          anchor 又含 trigger ⇒ 已经算作内部；这里 stopPropagation 只是
          顺手阻止更外层的组件（如 dropdown）也收到这次点击。 */
       e.stopPropagation();
       toggle();
-    });
+    };
+    trigger.addEventListener('click', onTriggerClick);
 
     /* ---- Esc / 点击外部关闭：走 dismissable 核（01-tokens/behavior/dismissable.js）
        —— 手写的两个 Esc 分支与外部点击监听已删除，全库统一到一处。 ---- */
@@ -278,23 +298,44 @@
      */
 
     /* ---- 关闭态的内容不可聚焦 ---- */
-    box.addEventListener('transitionend', function () {
+    var onBoxTransitionEnd = function () {
       if (box.getAttribute('data-open') === 'false') {
         box.setAttribute('aria-hidden', 'true');
       } else {
         box.removeAttribute('aria-hidden');
       }
-    });
+    };
+    box.addEventListener('transitionend', onBoxTransitionEnd);
 
     var api = {
       open: open,
       close: close,
       toggle: toggle,
       destroy: function () {
+        if (api._destroyed) return;
+        api._destroyed = true;
         dismiss.destroy();
         close();
-        box.remove();
-        anchor.remove();
+        /* 🔴 触发器上的 click 是我们加的，必须摘（0.29.1）。 */
+        trigger.removeEventListener('click', onTriggerClick);
+        box.removeEventListener('transitionend', onBoxTransitionEnd);
+        /* 🔴 先把触发器搬回原位，再摘 anchor（0.29.1）。
+           attach() 干的是 `anchor.appendChild(trigger)` —— 触发器被**移动**进了
+           库自己新建的 span 里。原先这里直接 `anchor.remove()`，
+           于是触发器跟着 anchor 一起离开文档：
+           实测 `mount('popover', el).destroy()` 之后 `document.getElementById('pop-btn')`
+           返回 null —— **destroy 把用户的按钮删了**。
+           （门禁早就看得见：`bodyChildNet` 恰好 -1，但那时没人解释它。）
+           `anchor` 可能已被调用方连根摘走，所以每一步都要判 parentNode。 */
+        var home = anchor.parentNode;
+        if (home) {
+          home.insertBefore(trigger, anchor);
+          home.removeChild(anchor);
+        } else if (trigger.parentNode === anchor) {
+          /* anchor 已脱离文档：至少把触发器从 anchor 里放出来，
+             调用方若持有原引用还能自己放回去，而不是被我们吞掉。 */
+          anchor.removeChild(trigger);
+        }
       },
       el: box,
     };

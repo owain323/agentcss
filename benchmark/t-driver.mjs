@@ -7,6 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TASKS } from './run.js';
 import { createRequire } from 'node:module';
+import { assertSafeBaseUrl, shortErr } from './_guard.mjs';
 const ROOT_ESM = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require2 = createRequire(import.meta.url);
 const patchMod = require2(join(ROOT_ESM, 'ai', 'patch.js'));
@@ -17,6 +18,8 @@ if (!apiKey) { console.error('❌ 设 DEEPSEEK_API_KEY'); process.exit(2); }
 
 const MODEL = 'deepseek-chat';
 const API_URL = 'https://api.deepseek.com/chat/completions';
+/* 🔴 出网必须加密（判据在 benchmark/_guard.mjs） */
+assertSafeBaseUrl(API_URL, 'API_URL');
 const attemptCount = parseInt(process.argv.find(a => a.startsWith('--attempts='))?.split('=')[1] || '3');
 const TASK_FILTER = process.argv.find(a => a.startsWith('--tasks='))?.split('=')[1]?.split(',') || null;
 
@@ -39,7 +42,7 @@ async function callDeepSeek(messages) {
       temperature: 0.7,
     }),
   });
-  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`API ${res.status}: ${shortErr(await res.text(), apiKey)}`);
   const d = await res.json();
   return d.choices[0].message.content;
 }

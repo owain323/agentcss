@@ -37,6 +37,10 @@ function checkModeContract(name, comp, mode) {
         ? null : `${name}: mode=tooltip requires attach() & detach()`;
     case 'init':
       return typeof comp.init === 'function' ? null : `${name}: mode=init requires comp.init()`;
+    case 'init-opts':
+      /* 签名是 init(opts)，**没有 el 形参**（toc 扫 document 全局）。
+         与 init 的唯一区别是调用时**不传 el** —— 传了会被当成 opts。 */
+      return typeof comp.init === 'function' ? null : `${name}: mode=init-opts requires comp.init(opts)`;
     case 'reveal':
       return typeof comp.enable === 'function' && typeof comp.disable === 'function'
         ? null : `${name}: mode=reveal requires enable() & disable()`;

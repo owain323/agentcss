@@ -89,7 +89,7 @@ var flDismissable = function (opts) {
   var when = opt.when || function () { return true; };
   var onDismiss = opt.onDismiss || function () {};
 
-  var shared = window.__flDismiss || (window.__flDismiss = { stack: [], bound: false });
+  var shared = window.__flDismiss || (window.__flDismiss = { stack: [], bound: false, handler: null });
 
   function isInside(node) {
     if (!node) return false;
@@ -132,6 +132,11 @@ var flDismissable = function (opts) {
   if (outside) shared.stack.push(rec);
   if (!shared.bound) {
     shared.bound = true;
+    /* 🔴 必须把 handler 记在 shared 上（0.29.1）：
+       `onDocClick` 是**每次调 flDismissable 都新建一个闭包**，所以
+       "解绑时随便拿一个 onDocClick 来 remove" 是错的 —— 引用不同 ⇒ 静默不摘。
+       记在这里，解绑时才拿得到当初真正挂上去的那一个。 */
+    shared.handler = onDocClick;
     document.addEventListener('click', onDocClick, true);
   }
 
@@ -142,6 +147,18 @@ var flDismissable = function (opts) {
       }
       var k = shared.stack.indexOf(rec);
       if (k >= 0) shared.stack.splice(k, 1);
+      /* 🔴 栈空了就把 document 上的监听摘掉（0.29.1）。
+         原先只摘栈、不摘监听 ⇒ `destroy()` 全部跑完，document 的**捕获阶段**
+         仍永久挂着一个 click 监听（实测：`t1` 之后 net +1，来源 `document click`）。
+         它不会随实例数增长（shared.bound 挡住重复注册），但它是"库已无任何
+         弹层，却仍在每个点击上拦一道" —— 资源没还，行为也不该留着。
+         ⚠️ 退栈后必须同时复位 bound，否则下次再挂弹层时守卫认为"还挂着"，
+           于是新栈永远收不到 outside 点击（静默失效，比泄漏更糟）。 */
+      if (shared.bound && !shared.stack.length) {
+        document.removeEventListener('click', shared.handler, true);
+        shared.bound = false;
+        shared.handler = null;
+      }
     },
   };
 };

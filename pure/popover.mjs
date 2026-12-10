@@ -22,7 +22,7 @@ var outside = opt.outside !== false;
 var when = opt.when || function () { return true; };
 var onDismiss = opt.onDismiss || function () {};
 
-var shared = window.__flDismiss || (window.__flDismiss = { stack: [], bound: false });
+var shared = window.__flDismiss || (window.__flDismiss = { stack: [], bound: false, handler: null });
 
 function isInside(node) {
 if (!node) return false;
@@ -63,6 +63,8 @@ if (escOn[j]) escOn[j].addEventListener('keydown', onKey);
 if (outside) shared.stack.push(rec);
 if (!shared.bound) {
 shared.bound = true;
+
+shared.handler = onDocClick;
 document.addEventListener('click', onDocClick, true);
 }
 
@@ -73,6 +75,12 @@ if (escOn[j]) escOn[j].removeEventListener('keydown', onKey);
 }
 var k = shared.stack.indexOf(rec);
 if (k >= 0) shared.stack.splice(k, 1);
+
+if (shared.bound && !shared.stack.length) {
+document.removeEventListener('click', shared.handler, true);
+shared.bound = false;
+shared.handler = null;
+}
 },
 };
 };
@@ -212,11 +220,13 @@ else open();
 
 trigger.setAttribute('aria-haspopup', 'dialog');
 trigger.setAttribute('aria-expanded', 'false');
-trigger.addEventListener('click', function (e) {
+
+var onTriggerClick = function (e) {
 
 e.stopPropagation();
 toggle();
-});
+};
+trigger.addEventListener('click', onTriggerClick);
 
 var dismiss = flDismissable({
 escOn: [trigger, box],
@@ -225,23 +235,36 @@ when: function () { return box.getAttribute('data-open') === 'true'; },
 onDismiss: function (e, reason) { close(); },
 });
 
-box.addEventListener('transitionend', function () {
+var onBoxTransitionEnd = function () {
 if (box.getAttribute('data-open') === 'false') {
 box.setAttribute('aria-hidden', 'true');
 } else {
 box.removeAttribute('aria-hidden');
 }
-});
+};
+box.addEventListener('transitionend', onBoxTransitionEnd);
 
 var api = {
 open: open,
 close: close,
 toggle: toggle,
 destroy: function () {
+if (api._destroyed) return;
+api._destroyed = true;
 dismiss.destroy();
 close();
-box.remove();
-anchor.remove();
+
+trigger.removeEventListener('click', onTriggerClick);
+box.removeEventListener('transitionend', onBoxTransitionEnd);
+
+var home = anchor.parentNode;
+if (home) {
+home.insertBefore(trigger, anchor);
+home.removeChild(anchor);
+} else if (trigger.parentNode === anchor) {
+
+anchor.removeChild(trigger);
+}
 },
 el: box,
 };

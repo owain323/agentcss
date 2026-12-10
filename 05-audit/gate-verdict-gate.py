@@ -165,10 +165,44 @@ def _strip_py(src):
 
 
 
+# 正则字面量的起点判定：`/` 前面是这些**代码字符**时，它是正则而不是除号。
+# JS 没有词法级别的"这里必须是正则"的信号，只能看前一个有意义 token。
+# 这是通行做法，也是本仓必须付的账：**正则不是解析器**，所以下面只做到
+# "够用且可反向控制"，并在 selftest 里用真的坏输入盯着它。
+_REGEX_PREV_CHARS = set('(,=:[!&|?{};+-*%<>~^')
+_REGEX_PREV_WORDS = set((
+    'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void',
+    'throw', 'case', 'do', 'else', 'yield', 'await',
+))
+
+
 def _strip_js(src):
-    """js/mjs：状态机剥注释与字符串字面量 + 删 if(false)/if(0) 死块。"""
+    """js/mjs：状态机剥注释、字符串、**正则字面量** + 删 if(false)/if(0) 死块。
+
+    🔴 0.29.1 修的真缺陷（`gate-verdict` 报 run-gates-rev「找不到判红路径」）
+    ------------------------------------------------------------------------
+    旧版只认 `"` `'` `` ` `` 三种字符串起点，不认正则字面量。于是这样一行
+
+        const runRe = /^\\s*run\\s+"([^"]+)"\\s+(.*)$/;
+
+    里的第一个 `"` 被当成了**字符串开头**，状态机一路吃到下一个 `"` ——
+    而下一个 `"` 在几十行之后……实测把 15502 字符的文件剥成 3093 字符，
+    `process.exit` / `exitCode` 残留 **0 次**，整份源码的判红路径全被吃掉。
+
+    后果不是"这道门禁漏报一道"，而是三道一起错：
+      · `run-gates-rev` 被判定成"不可能失败"（它其实会 exit 1）
+      · 而它**真的**有判红路径 —— 所以红的是判据，不是被审对象
+      · 更糟：任何**在正则里带引号**的门禁都会静默变成"没牙"，
+        而这类写法在本库被判据自身的注释当成反模式抵制过
+        （`lifecycle-gate.js` 里写「引号写成 \\x27 \\x22：本库的门禁检测器
+          按字符串状态机剥源码，不认正则字面量里的引号」）
+    ⇒ 那条"约定"是**绕开量具的洞**，不是正确做法。洞在这里补上。
+    """
     out = []
     i, n = 0, len(src)
+    prev = ''          # 上一个有意义（非空白）的代码字符
+    word = ''          # 正在累积的标识符
+    prev_word = ''     # 上一个完整标识符
     while i < n:
         c = src[i]
         nxt = src[i + 1] if i + 1 < n else ''
@@ -179,6 +213,38 @@ def _strip_js(src):
         if c == '/' and nxt == '*':
             j = src.find('*/', i + 2)
             i = n if j < 0 else j + 2
+            continue
+        # ---- 正则字面量（必须判在注释之后、除号之前）
+        if c == '/' and (prev == '' or prev in _REGEX_PREV_CHARS
+                         or prev_word in _REGEX_PREV_WORDS):
+            i += 1
+            in_class = False
+            closed = False
+            while i < n:
+                ch = src[i]
+                if ch == '\\':
+                    i += 2
+                    continue
+                if ch == '\n':
+                    break                 # 跨行的不是正则 ⇒ 当作除号，放弃
+                if ch == '[':
+                    in_class = True
+                elif ch == ']':
+                    in_class = False
+                elif ch == '/' and not in_class:
+                    i += 1
+                    closed = True
+                    break
+                i += 1
+            if not closed:
+                # 判错了：它其实是除号。原样吐回去，别把后面的代码吃掉。
+                out.append('/')
+                prev, prev_word = '/', ''
+                continue
+            while i < n and (src[i].isalnum() or src[i] == '_'):
+                i += 1                # flags: gimsuy
+            out.append('/""/')
+            prev, prev_word = '/', ''
             continue
         if c in ('"', "'", '`'):
             q = c
@@ -194,8 +260,17 @@ def _strip_js(src):
                     break
                 i += 1
             out.append('""')
+            prev, prev_word = '"', ''
             continue
         out.append(c)
+        if not c.isspace():
+            if c.isalnum() or c in ('_', '$'):
+                word += c
+            else:
+                if word:
+                    prev_word = word
+                    word = ''
+            prev = c
         i += 1
     r = ''.join(out)
     for lit in ('if (false)', 'if(false)', 'if (0)', 'if(0)'):
@@ -437,6 +512,43 @@ def selftest():
                      '无牙被点名' if okr else '漏查（注册形态解析退化）'))
             if not okr:
                 bad += 1
+
+        # 🔴 0.29.1（⑩⑪）：JS 的**正则字面量里带引号**——本仓真实踩过的洞。
+        #    `run-gates.mjs` 有正则里含引号的行，旧状态机把引号当字符串开头，
+        #    一次失步就把 15502 字符剥成 3093 字符（`process.exit` 残留 0 次）
+        #    ⇒ 一道**真的会 exit 1** 的门禁被判成"不可能失败"。
+        #
+        #    ⚠️ 夹具第一版写成 `/^x\s+"([^"]+)"\s+(.*)$/` —— **没咬住**：
+        #       那两个 `"` 在同一行内自己配回去了，旧剥离器照样保留后面的
+        #       `process.exit`。夹具必须让失步**跨行**，才复现得了真洞。
+        #       实测有效的形状：正则里放一个**反引号**（`/` + 反引号 + `/`），
+        #       旧扫描器会把它当模板起点、一路吃到文件尾。
+        #       用这么小的夹具就能把"整份文件被吃掉"复现出来。
+        #    （反引号不写成字面量：本文件被判据自身扫描时也不该出现裸引号。）
+        BT = chr(96)
+        JS_PREFIX = 'const q = /' + BT + '/;' + NLQ \
+                    + "const ok = 'plain';" + NLQ
+        write_check_all('run "jsok"  node 05-audit/jsok.mjs' + NLQ)
+        write_gate('jsok.mjs',
+                   JS_PREFIX + 'if (bad) {' + NLQ + '  process.exit(1);' + NLQ
+                   + '}' + NLQ)
+        rcj = main()
+        okj = (rcj == 0)
+        print('  %s ⑩ 判红路径在带引号正则之后 ⇒ %s'
+              % ('OK ' if okj else '🔴 ', '检出（剥离器没吃文件）' if okj
+                 else '被吃掉了（剥离器又漏了正则字面量）'))
+        if not okj:
+            bad += 1
+
+        write_check_all('run "jsnov" node 05-audit/jsnov.mjs' + NLQ)
+        write_gate('jsnov.mjs',
+                   JS_PREFIX + "console.log('looks real');" + NLQ)
+        rcn = main()
+        okn = (rcn == 1)
+        print('  %s ⑪ 同一形状但无判红路径 ⇒ %s'
+              % ('OK ' if okn else '🔴 ', '正确报红' if okn else '静默通过'))
+        if not okn:
+            bad += 1
     finally:
         ROOT, CHECK_ALL = real
         shutil.rmtree(tmp, ignore_errors=True)
