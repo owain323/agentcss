@@ -2,7 +2,7 @@
 
 > ⚠️ 生成物，勿手改 —— 由 `05-audit/gen-audit-index.py` 按当前目录内容生成，`--check` 会拦住漂移。
 
-当前共收录 **288** 个脚本（`.py` / `.js` / `.mjs` / `.sh`），按功能分为 6 类：
+当前共收录 **289** 个脚本（`.py` / `.js` / `.mjs` / `.sh`），按功能分为 6 类：
 
 | 分类 | 说明 | 数量 |
 |---|---|---|
@@ -11,7 +11,7 @@
 | [发版、打包与 CI 观测](#release) | release / publish / pack / nightly / baseline | 13 |
 | [实验与专题脚本](#experiment) | render-merge / zoom-merge / print-cost 等研究性脚本 | 11 |
 | [单测与辅助模块](#test) | unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块 | 20 |
-| [静态与浏览器门禁](#gate) | 其余专项验收与反向控制脚本 | 228 |
+| [静态与浏览器门禁](#gate) | 其余专项验收与反向控制脚本 | 229 |
 
 ## 门禁调度与入口 <a id="runner"></a>
 
@@ -110,7 +110,7 @@ unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块（共 20 个）。
 
 ## 静态与浏览器门禁 <a id="gate"></a>
 
-其余专项验收与反向控制脚本（共 228 个）。
+其余专项验收与反向控制脚本（共 229 个）。
 
 | 文件 | 简介 |
 |---|---|
@@ -201,6 +201,7 @@ unit.test / mini-dom / browser / 私有 `_*.py` 辅助模块（共 20 个）。
 | `focus-ring-check.js` | const _canary = require('./_canary.js'); |
 | `forced-colors-check.js` | forced-colors-check.js — Windows 高对比度下，信息还在不在 |
 | `form-validation-check.js` | const _canary = require('./_canary.js'); |
+| `framework-mount-smoke.js` | framework-mount-smoke.js — 真浏览器里实测 pure ESM + mount() + 英文文案包完整生命周期 |
 | `gate-selfcheck-fixtures.py` | gate-selfcheck-fixtures.py — 门禁的反向控制（K9：Test the Tests） |
 | `gate-selfcheck.py` | gate-selfcheck.py — 门禁运行器自身的门禁（检查项 J9） |
 | `gate-verdict-gate.py` | gate-verdict-gate.py — 「门禁有没有判红路径」（0.8.9 新增） |

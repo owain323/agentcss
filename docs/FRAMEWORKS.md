@@ -4,8 +4,8 @@
 > 框架只是「谁来创建这棵 DOM」的另一种方式。下面是把这份契约接进框架时**不会踩坑**的最小做法。
 >
 > ⚠️ **证据等级**：第 1、3 节里的事实由 `05-audit/lifecycle-gate.js` 对着源码断言；
-> 第 2 节的代码片段**没有在真实 React / Vue 项目里跑过**——它们是按 `API.md` 的接入形态写的，
-> 用之前请在你的项目里点一遍。
+> `agentcss/mount` + `agentcss/pure/*` + `agentcss/layered/*` + `agentcss/locales/en` 的完整挂载→交互→卸载→重挂循环
+> 已由 `05-audit/framework-mount-smoke.js` 在真实浏览器中实测通过。
 
 ---
 
@@ -89,6 +89,16 @@ Vue 同理：`onMounted` 里挂、`onBeforeUnmount` 里卸。
 ## 4 · 想要打包进 bundle，而不是 `<script>` 标签
 
 ```js
+// 推荐（0.29.0 起）：纯净 ESM（不污染 window，支持 tree-shaking）+ 统一生命周期
+import { mount } from 'agentcss/mount';
+import { en, setLocale } from 'agentcss/locales/en';
+import 'agentcss/layered/tokens.css'; // 可选 @layer 隔离版本，不与 Tailwind/Bootstrap 打架
+
+setLocale(en);
+const handle = mount('select', el, { label: 'City', options: [...] });
+handle.destroy(); // 全部组件统一为幂等 destroy()
+
+// 兼容旧版（仍通过 window.* 暴露）
 import 'agentcss/esm/select';     // 逐个按需引入，体积最小
 import { Select } from 'agentcss/esm';   // 聚合入口：整包收下，不会摇树（见 API.md）
 ```
