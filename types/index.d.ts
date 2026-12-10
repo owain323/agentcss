@@ -49,12 +49,14 @@
  * ⭐ **不再有一个统一的 ComponentInstance**。
  *
  *   之前所有组件都 `extends ComponentInstance`，而那个接口带 `destroy()`。
- *   实测：只有 dropdown / tree / bar / sparkline 提供 destroy()，
- *   select / combobox / date-range / popover / tooltip **都没有**。
- *   ⇒ 一个共用接口必然对一部分组件说谎。
- *
- *   ⇒ 改为：每个组件单独声明它**真实拥有**的成员。
- *      需要销毁能力的组件自己带 `destroy()`（下面 accordion/dropdown 等）。
+ *   按源码核对（由 `05-audit/lifecycle-gate.js` 守门）：
+ *     · Select / Combobox / Dropdown / Tree / Popover / Pagination / Nav / Upload /
+ *       ShellNav / FormValidation / Bar / Sparkline 提供实例 `destroy()`；
+ *     · Tooltip 提供静态 `Tooltip.detach(el)`；
+ *     · Overlay / Drawer 返回 `{ el, close }`；
+ *     · Tabs / Accordion / DateRange 无 document 级监听，不强制 `destroy()`。
+ *   ⇒ 一个共用接口必然对一部分组件说谎，改为按真实成员声明；需要销毁能力的组件
+ *      实现 `Destroyable`（见下文各接口，以及统一的 `mount()` 封装）。
  */
 export interface Destroyable {
   /** 销毁：移除监听、清空生成的 DOM */

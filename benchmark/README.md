@@ -35,9 +35,9 @@
 ✅ 2026-11-20 DeepSeek-chat 跑批完成（60%），记录见 models/deepseek-chat.json。
 我不会编一个数字出来 —— 那样这份 Benchmark 就失去全部意义了。
 
-`benchmark/models/` 里目前只有一份 `reference.json`，
-它是**参考解法自己的记录**（`model` 字段写的就是"参考解法（不是模型）"）。
-它存在的唯一目的：证明"记录 → 评分"这条管线是通的 ——
+`benchmark/models/` 里包含参考解法记录 `reference.json`（`model` 字段写的是"参考解法（不是模型）"），
+以及已跑批的真实模型记录（如 `deepseek-chat.json`）。
+`reference.json` 存在的唯一目的：证明"记录 → 评分"这条管线是通的 ——
 管线自己都跑不满分时，任何模型的分数都不值得相信。
 
 ⚠️ `--check-records` 在**零模型记录**时输出 `UNVERIFIED` 且 RC=3。

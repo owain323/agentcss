@@ -1578,6 +1578,10 @@ run "pkg-resolve-rev" $PY 05-audit/pkg-resolve-gate.py --selftest
 #   switch-geometry.js（契约里声明了、但第一行就崩）抓了出来。
 run "orphan"      $PY 05-audit/orphan-gate.py
 run "orphan-rev"  $PY 05-audit/orphan-gate.py --selftest
+# 05-audit 分类索引与跨平台 Node 调度器（0.29.0）
+run "audit-index"     $PY 05-audit/gen-audit-index.py --check
+run "audit-index-rev" $PY 05-audit/gen-audit-index.py --selftest
+run "run-gates-rev"   @static node 05-audit/run-gates.mjs --selftest
 # 版本四处一致（VERSION / package.json / package-lock ×2 / CHANGELOG）。
 # 与 release-gate 判据重叠但**入口不同**：这个给的是"哪一处不一致"的定位，
 # 而 release-gate 给的是"发布前还缺什么"。两者都要，不是重复。

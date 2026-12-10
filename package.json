@@ -107,6 +107,8 @@
     "gate:pre-commit": "bash 05-audit/check-all.sh --pre-commit",
     "gate:fast": "bash 05-audit/check-all.sh --fast",
     "gate:timing": "bash 05-audit/check-all.sh --timing",
+    "gate:win": "node 05-audit/run-gates.mjs --pre-commit",
+    "gate:win:fast": "node 05-audit/run-gates.mjs --fast",
     "prepare": "node 05-audit/git-hooks.js",
     "ci:observe": "python3 05-audit/nightly-observe.py",
     "ci:print-cost": "node 05-audit/print-pagination-cost.js",
