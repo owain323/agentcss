@@ -631,7 +631,7 @@ var PITFALLS = null;
 
 function pitfallsDoc() {
   if (PITFALLS) return PITFALLS;
-  var merged = { schemaVersion: '1.0.0', files: [], pitfalls: [] };
+  var merged = { schemaVersion: '1.0.0', files: [], warnings: [], pitfalls: [] };
   for (var i = 0; i < PITFALL_FILES.length; i++) {
     var f = PITFALL_FILES[i];
     var d = null;
@@ -640,9 +640,10 @@ function pitfallsDoc() {
     } catch (e) {
       /* 🔴 读不到要**吵**。静默跳过会让 `--scope=writing` 返回 0 条，
          而 0 条会被读成「这类没有翻车点」—— 实际是「这份文件不存在」。
-         写 stderr 而不是 stdout：stdout 要留给 JSON。 */
-      process.stderr.write('[WARN] 读不到 ai/' + f +
-        '：该文件覆盖的翻车点本次**未提供**\n');
+         写 stderr 而不是 stdout：stdout 要留给 JSON；同时记进 warnings 给 --json / MCP。 */
+      var warnMsg = '读不到 ai/' + f + '：该文件覆盖的翻车点本次**未提供**';
+      merged.warnings.push({ kind: 'missing-pitfalls-file', file: 'ai/' + f, message: warnMsg });
+      process.stderr.write('[WARN] ' + warnMsg + '\n');
       continue;
     }
     merged.files.push(f);
@@ -878,6 +879,7 @@ function cmdPitfalls(args) {
     out({
       schemaVersion: doc.schemaVersion,
       files: doc.files,
+      warnings: doc.warnings || [],
       count: list.length,
       pitfalls: list
     });
@@ -1341,19 +1343,27 @@ function cmdScaffold(args) {
 
   var outFile = flag('out', null);
   if (!outFile || outFile === true) {
-    die('用法：ai scaffold ' + id + ' --out <page.html> [--css-prefix=<样式表前缀>]');
+    die('用法：ai scaffold ' + id + ' --out <page.html> [--css-prefix=<样式表前缀> | --inline]');
   }
+  var inline = flag('inline', false);
+  if (inline !== false && inline !== true && inline !== 'true' && inline !== 'false') {
+    die('--inline 只接受 true / false（不带值视为 true），收到 ' + JSON.stringify(inline));
+  }
+  inline = inline === true || inline === 'true';
   var prefix = flag('css-prefix', null);
   if (prefix === true) die('--css-prefix 后面要跟路径（例：node_modules/agentcss）');
+  if (inline && prefix !== null) {
+    die('--inline 与 --css-prefix 不能同时使用：内联模式不生成 <link> 路径');
+  }
 
   var abs = path.resolve(outFile);
-  var prefixSource = 'flag';
-  if (prefix === null) {
+  var prefixSource = inline ? 'inline' : 'flag';
+  if (!inline && prefix === null) {
     var dp = scaffold.defaultCssPrefix(path.dirname(abs));
     prefix = dp.prefix;
     prefixSource = dp.source;
   }
-  var r = scaffold.render(id, { cssPrefix: prefix });
+  var r = scaffold.render(id, { cssPrefix: prefix, inline: inline });
   if (!r.ok) die(r.message);
 
   if (fs.existsSync(abs)) {
@@ -1365,19 +1375,28 @@ function cmdScaffold(args) {
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, r.html, 'utf8');
 
+  var warnings = [];
+  if (prefixSource === 'cli-package') {
+    warnings.push({
+      kind: 'non-distributable-css',
+      cssPrefixSource: 'cli-package',
+      message: '样式表指向正在运行的这份库（' + prefix + '），仅在 file:// 下成立，经任何静态服务预览会 404；'
+        + '交付前请 npm i agentcss 后用 --css-prefix 重新生成，或改用 --inline 生成自包含单文件。'
+    });
+  }
+
   if (isJson()) {
     out({
       ok: true, command: 'scaffold', recipe: r.id, out: abs,
       bytes: Buffer.byteLength(r.html), requires: r.requires,
-      cssPrefix: prefix, cssPrefixSource: prefixSource
+      inline: inline, cssPrefix: prefix, cssPrefixSource: prefixSource,
+      warnings: warnings
     });
     process.exit(0);
   }
   process.stdout.write('  OK  已写出 ' + abs + '（' + Buffer.byteLength(r.html) + ' 字节）\n');
-  if (prefixSource === 'cli-package') {
-    process.stdout.write('      ⚠️ 样式表指向正在运行的这份库（' + prefix + '）：现在能 check / shot，'
-      + '但项目里没有 node_modules/agentcss。\n'
-      + '         交付前把库装进项目（npm i agentcss）或拷进去，再用 --css-prefix=<前缀> 重新生成。\n');
+  if (warnings.length) {
+    process.stdout.write('      ⚠️ ' + warnings[0].message + '\n');
   }
   process.stdout.write('      版式 ' + r.id + ' · 必有件 ' + r.requires.length + ' 条'
     + (r.requires.length ? '：' + r.requires.join(' ') : '') + '\n');
@@ -1709,7 +1728,7 @@ var FLAGS = {
   'icon-check': [],
   pdf: ['out', 'paper', 'margin', 'max-pages', 'wait-ms', 'ready-selector',
     'chrome', 'network-policy', 'allow-loopback-proxy'],
-  scaffold: ['out', 'css-prefix'],
+  scaffold: ['out', 'css-prefix', 'inline'],
   add: ['to', 'with', 'dry-run', 'force', 'no-index'],
   upgrade: ['apply', 'force', 'no-index'],
   shot: ['out', 'width', 'height', 'full', 'scale', 'wait', 'chrome',

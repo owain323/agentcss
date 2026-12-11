@@ -279,7 +279,41 @@ function main() {
   assert.deepEqual(auditProtocol(mcp.handleMessage), [], '协议：' + auditProtocol(mcp.handleMessage).join(' / '));
   assert.deepEqual(auditTimeout(), [], '超时：' + auditTimeout().join(' / '));
 
-  console.log(`  [OK]   mcp-gate passed (${tools.length} tools · 协议/能力声明/网络策略/路径与参数边界/超时 全部有判据)`);
+  // 13. scaffold cli-package 警告透传 + inline:true 自包含单文件（0.29.2）
+  const fs = require('fs');
+  const scafDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentcss-mcp-scaf-'));
+  try {
+    const linkedOut = path.join(scafDir, 'linked.html');
+    const inlineOut = path.join(scafDir, 'inline.html');
+    const scafRes = sendBatch([
+      JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'agentcss_scaffold', arguments: { recipe: 'report/finance', out: linkedOut } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'agentcss_scaffold', arguments: { recipe: 'report/finance', out: inlineOut, inline: true } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'agentcss_check', arguments: { target: inlineOut, recipe: 'report/finance', strict: true } } }),
+    ]);
+    assert.equal(scafRes[0].result.isError, false);
+    const linkedJson = JSON.parse(scafRes[0].result.content[0].text);
+    assert.equal(linkedJson.cssPrefixSource, 'cli-package');
+    assert.ok(Array.isArray(linkedJson.warnings) && linkedJson.warnings.length === 1 && linkedJson.warnings[0].kind === 'non-distributable-css',
+      'cli-package fallback 必须把 non-distributable-css 警告送进 MCP 返回 JSON');
+
+    assert.equal(scafRes[1].result.isError, false);
+    const inlineJson = JSON.parse(scafRes[1].result.content[0].text);
+    assert.equal(inlineJson.inline, true);
+    assert.equal(inlineJson.cssPrefixSource, 'inline');
+    assert.deepEqual(inlineJson.warnings, []);
+    const inlineHtml = fs.readFileSync(inlineOut, 'utf8');
+    assert.ok(inlineHtml.includes('<style data-from="01-tokens/tokens.css">'), 'inline 模式必须内联样式表');
+    assert.ok(!inlineHtml.includes('<link rel="stylesheet"'), 'inline 模式不应残留外部 stylesheet <link>');
+
+    assert.equal(scafRes[2].result.isError, false);
+    const inlineCheck = JSON.parse(scafRes[2].result.content[0].text);
+    assert.equal(inlineCheck.ok, true, 'inline 单文件必须通过 strict check');
+    assert.equal(inlineCheck.counts.error, 0);
+  } finally {
+    fs.rmSync(scafDir, { recursive: true, force: true });
+  }
+
+  console.log(`  [OK]   mcp-gate passed (${tools.length} tools · 协议/能力声明/网络策略/路径与参数边界/超时/scaffold 警告与内联 全部有判据)`);
 }
 
 main();

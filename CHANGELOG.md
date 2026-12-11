@@ -18,6 +18,17 @@
 
 ## [Unreleased]
 
+## [0.29.2] - 2026-12-11
+
+### Fixed — `scaffold` 与 `pitfalls` 警告进入 JSON/MCP，新增 `--inline` 自包含模式
+
+- **`scaffold` 的 `cli-package` 降级警告现在会进入 `--json` 与 MCP 返回**：此前在没有 `node_modules/agentcss` 的目录中生成页面时，`⚠️` 提示只写在非 JSON 文本输出里，导致 CLI `--json` 与远程 MCP 模型只看到 `ok: true` + 未解释的 `cssPrefixSource: "cli-package"`，静态服务预览时 5 个样式表全部 404。现在 `--json` 与 `agentcss_scaffold` 统一返回结构化 `warnings: [{ kind: "non-distributable-css", cssPrefixSource, message }]`。
+- **新增 `scaffold --inline`（MCP `agentcss_scaffold` 同步暴露 `inline: true`）**：直接将 `dist/` 压缩版 5 份样式表内联进 `<style data-from="…">`，生成的单文件在 `file://` 与任意静态 HTTP 预览服务下均零 404，且通过 `ai check --strict`；与 `--css-prefix` 互斥（同时传报退出码 2）。
+- **`pitfalls --json` 缺文件警告结构化回传 + MCP `stderr` 兜底不丢**：当某份 `ai/pitfalls*.json` 不可读时，警告同步写入 JSON 的 `warnings` 字段；同时 [ai/mcp.js](ai/mcp.js) 在 `stdout` 与 `stderr` 同时非空时追加一条 `content` 文本块承载 `cli-stderr` 警告，防止未来任何子命令的 `stderr` 警告在 MCP 通道静默丢失。
+- **类型与文档校准**：`types/index.d.ts` 为 `TabsInstance` / `AccordionInstance` 补齐 `destroy(): void;` 声明（对齐 0.29.1 运行时实现）；`docs/ARCHITECTURE.md` 门禁总数同步为 289。
+
+---
+
 ## [0.29.1] - 2026-12-11
 
 > **编号说明**：本节改动在源码注释里按修订号递增记为 **0.29.1**。

@@ -120,7 +120,8 @@ var TOOLS = [
       properties: {
         recipe: { type: 'string', description: 'Recipe name (e.g. report/finance) or "list".' },
         out: { type: 'string', description: 'Output HTML file path (required unless recipe="list").' },
-        cssPrefix: { type: 'string', description: 'Optional CSS class prefix.' }
+        cssPrefix: { type: 'string', description: 'Optional CSS stylesheet prefix (cannot be combined with inline).' },
+        inline: { type: 'boolean', description: 'Inline minified agentcss CSS into <style> so the HTML works under any static HTTP server without node_modules.' }
       },
       additionalProperties: false
     }
@@ -376,6 +377,7 @@ function buildCliArgs(toolName, args) {
       argv.push('scaffold', String(a.recipe));
       if (a.out) argv.push('--out', String(a.out));
       if (a.cssPrefix) argv.push('--css-prefix=' + a.cssPrefix);
+      if (a.inline) argv.push('--inline');
       break;
     case 'agentcss_check':
       if (!a.target) return { error: 'missing required argument: target' };
@@ -470,13 +472,24 @@ function invokeTool(toolName, args) {
     };
   }
 
-  var text = (res.stdout || '').trim() || (res.stderr || '').trim();
+  var outText = (res.stdout || '').trim();
+  var errText = (res.stderr || '').trim();
+  var text = outText || errText;
   if (!text) {
     text = JSON.stringify({ ok: false, error: { kind: 'internal', message: 'empty output from CLI (exit ' + res.status + ')' } });
   }
+  var content = [{ type: 'text', text: text }];
+  /* 兜底：只要 stdout 和 stderr 同时非空，就把 stderr 作为第二条 content 回传，
+     防止未来任何子命令往 stderr 打的警告在 MCP 通道被静默吞掉。 */
+  if (outText && errText) {
+    content.push({
+      type: 'text',
+      text: JSON.stringify({ warnings: [{ kind: 'cli-stderr', message: errText }] })
+    });
+  }
   return {
     isError: res.status !== 0,
-    content: [{ type: 'text', text: text }]
+    content: content
   };
 }
 

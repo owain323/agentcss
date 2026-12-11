@@ -73,18 +73,31 @@ var SHEETS = [
   '04-recipes/report/report.css'
 ];
 
-function head(title, cssPrefix) {
-  var p = String(cssPrefix || 'node_modules/agentcss').replace(/\/+$/, '');
-  var links = SHEETS.map(function (s) {
-    return '<link rel="stylesheet" href="' + p + '/' + s + '">';
-  }).join('\n');
+function readSheetCss(relSheet) {
+  var distPath = path.join(ROOT, 'dist', relSheet);
+  if (fs.existsSync(distPath)) return fs.readFileSync(distPath, 'utf8').trim();
+  return fs.readFileSync(path.join(ROOT, relSheet), 'utf8').trim();
+}
+
+function head(title, cssPrefix, inline) {
+  var styles;
+  if (inline) {
+    styles = SHEETS.map(function (s) {
+      return '<style data-from="' + s + '">\n' + readSheetCss(s) + '\n</style>';
+    }).join('\n');
+  } else {
+    var p = String(cssPrefix || 'node_modules/agentcss').replace(/\/+$/, '');
+    styles = SHEETS.map(function (s) {
+      return '<link rel="stylesheet" href="' + p + '/' + s + '">';
+    }).join('\n');
+  }
   return '<!doctype html>\n'
     + '<html lang="zh-CN">\n'
     + '<head>\n'
     + '<meta charset="utf-8">\n'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
     + '<title>' + title + '</title>\n'
-    + links + '\n'
+    + styles + '\n'
     + '</head>\n';
 }
 
@@ -189,7 +202,7 @@ function render(id, opts) {
     + '        </section>\n'
     + section('第二节：把限制写清楚', '          <p>适用的边界、数据口径、以及"这一版有意不做什么"。</p>\n');
 
-  var html = head(v.title, opts.cssPrefix)
+  var html = head(v.title, opts.cssPrefix, !!opts.inline)
     + '<body class="page">\n'
     + '<main class="wrap">\n'
     + '  <!-- 由 `agentcss ai scaffold` 生成：只给壳，不给内容。\n'

@@ -51,10 +51,10 @@
  *   之前所有组件都 `extends ComponentInstance`，而那个接口带 `destroy()`。
  *   按源码核对（由 `05-audit/lifecycle-gate.js` 守门）：
  *     · Select / Combobox / Dropdown / Tree / Popover / Pagination / Nav / Upload /
- *       ShellNav / FormValidation / Bar / Sparkline 提供实例 `destroy()`；
+ *       ShellNav / FormValidation / Tabs / Accordion / Bar / Sparkline 提供实例 `destroy()`；
  *     · Tooltip 提供静态 `Tooltip.detach(el)`；
  *     · Overlay / Drawer 返回 `{ el, close }`；
- *     · Tabs / Accordion / DateRange 无 document 级监听，不强制 `destroy()`。
+ *     · DateRange 无 document 级监听，不强制 `destroy()`。
  *   ⇒ 一个共用接口必然对一部分组件说谎，改为按真实成员声明；需要销毁能力的组件
  *      实现 `Destroyable`（见下文各接口，以及统一的 `mount()` 封装）。
  */
@@ -440,6 +440,8 @@ export interface AccordionInstance {
   set(item: HTMLElement, open: boolean): void;
   /** trigger → 它所属的 `.accordion__item`；找不到返回 null */
   itemOf(trigger: Element): HTMLElement | null;
+  /** 卸载：摘除绑定监听并清理实例标记 */
+  destroy(): void;
 }
 
 /** `new Tabs(root, opts)` —— construct 形态。 */
@@ -452,6 +454,8 @@ export interface TabsInstance {
   enabled(tab: HTMLElement): boolean;
   /** 当前可聚焦（未 disabled）的 tab 列表 */
   focusables(): HTMLElement[];
+  /** 卸载：摘除绑定监听并清理实例标记 */
+  destroy(): void;
 }
 
 export interface NavInstance {
