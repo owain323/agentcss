@@ -121,6 +121,7 @@ const accItem = acc.items[0];
 acc.toggle(accItem);
 acc.set(accItem, true);
 const accOwner: HTMLElement | null = acc.itemOf(root);
+acc.destroy();
 void accOwner;
 
 /* ---------------- Tabs：construct 形态 ---------------- */
@@ -128,6 +129,7 @@ const tabs = new Tabs(root);
 tabs.select(tabs.tabs[0]);
 const tabFocusables: HTMLElement[] = tabs.focusables();
 const tabEnabled: boolean = tabs.enabled(tabs.tabs[0]);
+tabs.destroy();
 void tabFocusables; void tabEnabled;
 
 /* ---------------- Nav：attach 形态，实例可销毁 ---------------- */
@@ -170,5 +172,19 @@ Toc.init({ links: '.toc a' });
 Reveal.enable(); Reveal.disable(); Reveal.replay();
 FLIP.flip(root, () => {}, { duration: 260 });
 FLIP.remove(root, root);
+
+/* ---------------- 0.29+：pure / mount / locales/en ---------------- */
+import { Select as PureSelect } from 'agentcss/pure';
+import { mount } from 'agentcss/mount';
+import { en, setLocale, getLocale } from 'agentcss/locales/en';
+
+const pureSel = PureSelect.create(root, { label: 'City' });
+pureSel.destroy();
+setLocale(en);
+const enSelect = getLocale('select');
+const mounted = mount('select', root, { label: 'City' });
+mounted.destroy();
+setLocale(null);
+void enSelect;
 
 export {};

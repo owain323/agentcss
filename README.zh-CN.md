@@ -102,6 +102,38 @@ npm install github:owain323/agentcss
 ⚠️ 复制 `dist/` 里的版本，**别复制源码版** —— 源码版有一半以上是给人和 AI 读的注释
 （理由见下面「体积」一节）。
 
+### 现代打包器接入与 MCP Server（0.29+）
+
+```js
+// 可选 @layer 样式隔离（@layer agentcss.tokens, agentcss.base, agentcss.components），与 Tailwind / Bootstrap 共存
+import 'agentcss/layered/tokens.css';
+import 'agentcss/layered/primitives/button/button.css';
+
+// 纯净 ESM（基于 dist 去注释，不污染 window，支持 tree-shaking）
+import { Select } from 'agentcss/pure';
+
+// 统一生命周期包装（幂等 destroy）+ 内置英文文案包
+import { mount } from 'agentcss/mount';
+import { en, setLocale } from 'agentcss/locales/en';
+
+setLocale(en);
+const handle = mount('select', el, { label: 'City' });
+handle.destroy();
+```
+
+**零依赖 stdio MCP Server（`npx agentcss mcp`）**：将 11 个校验与脚手架工具（含 `scaffold --inline` 单文件模式）直接暴露给 Cursor / Claude Code / Antigravity：
+
+```json
+{
+  "mcpServers": {
+    "agentcss": {
+      "command": "npx",
+      "args": ["-y", "agentcss", "mcp"]
+    }
+  }
+}
+```
+
 ## 组件一览
 
 共 **42** 个（stable 42 · 全部通过四条判据）。每个组件目录下有 `README.md`（为什么这么做）和 `demo.html`（能直接抄的结构）。

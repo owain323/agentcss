@@ -140,6 +140,40 @@ With a `<script>` tag — note the path is the real directory inside the package
 <script src="node_modules/agentcss/03-patterns/overlay/overlay.js"></script>
 ```
 
+**3 · Modern bundler & framework subpaths (0.29+)**
+
+```js
+// Opt-in @layer isolation (@layer agentcss.tokens, agentcss.base, agentcss.components)
+import 'agentcss/layered/tokens.css';
+import 'agentcss/layered/primitives/button/button.css';
+
+// Pure ESM (comment-stripped, zero window pollution, tree-shakeable)
+import { Select } from 'agentcss/pure';
+
+// Unified idempotent lifecycle wrapper + built-in English labels preset
+import { mount } from 'agentcss/mount';
+import { en, setLocale } from 'agentcss/locales/en';
+
+setLocale(en);
+const handle = mount('select', el, { label: 'City' });
+handle.destroy();
+```
+
+**4 · MCP server for AI coding clients (`npx agentcss mcp`)**
+
+Zero-dependency stdio JSON-RPC 2.0 server exposing 11 tools (`agentcss_components`, `agentcss_pitfalls`, `agentcss_tokens`, `agentcss_icons`, `agentcss_scaffold` with `inline: true`, `agentcss_check`, `agentcss_validate`, `agentcss_add`, `agentcss_upgrade`, `agentcss_shot`, `agentcss_pdf`) over the same CLI contract:
+
+```json
+{
+  "mcpServers": {
+    "agentcss": {
+      "command": "npx",
+      "args": ["-y", "agentcss", "mcp"]
+    }
+  }
+}
+```
+
 The directory layout inside the package matches the repository: `01-tokens` `02-primitives` `03-patterns` `04-recipes` `09-assets`. The line above is equivalent to `import 'agentcss/patterns/overlay/overlay.js'`.
 
 **3 · Copy the files** (if you would rather not add a dependency)

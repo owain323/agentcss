@@ -24,6 +24,7 @@
  *      （见 tsc-gate.ts：它单独调用 tsc 并检查期望的错误信息）。
  */
 import { Select, Combobox, DateRange, Tree } from 'agentcss';
+import { mount } from 'agentcss/mount';
 
 declare const root: HTMLElement;
 declare const treeRoot: HTMLElement;
@@ -80,5 +81,8 @@ window.Tooltip.attach(root, 'x').close();
 
 /* ⑬ Nav 只能 attach 出实例，没有静态 open */
 window.Nav.open(root);
+
+/* ⑭ mount() 不接受未注册的组件名 */
+mount('not-a-component', root);
 
 export { bad, root, treeRoot };

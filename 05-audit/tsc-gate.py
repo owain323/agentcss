@@ -111,6 +111,8 @@ NEGATIVE_EXPECT = [
     ("window.Tooltip.attach(root, 'x').close()", "does not exist on type 'void'"),
     # ⑬ 以为 Nav 有静态 open
     ('window.Nav.open(root)',            "does not exist on type '{ attach"),
+    # ⑭ mount() 不接受未注册的组件名
+    ("mount('not-a-component', root)",   '"not-a-component"'),
 ]
 
 

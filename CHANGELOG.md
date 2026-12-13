@@ -18,6 +18,16 @@
 
 ## [Unreleased]
 
+## [0.29.3] - 2026-12-13
+
+### Fixed — 对齐 Linux 视觉基线戳、补齐中英文 README 与 0.29 类型正反例
+
+- **对齐 Linux 视觉基线戳（修复 `0.29.2` 在 Linux CI 上 `visual-stamp` 过期阻塞发布）**：合并 `baseline/linux-49009352187` 录制的新 Linux 三套基线戳，使 `_baseline-linux*` 与 `_baseline-win32*` 共享同一渲染指纹 `fb2680f8788fc24b`。
+- **中英文 README 补齐 0.29 接入说明**：`README.md` 与 `README.zh-CN.md` 补充 `agentcss/layered/*`、`agentcss/pure`、`agentcss/mount`、`agentcss/locales/en` 与 `npx agentcss mcp` 配置片段。
+- **扩展 TypeScript 契约测试**：`type-tests/positive.ts` 补齐 `Accordion.destroy()`、`Tabs.destroy()` 以及 `agentcss/pure` / `agentcss/mount` / `agentcss/locales/en` 正例；`type-tests/negative.ts` 与 `05-audit/tsc-gate.py` 补齐 `mount('not-a-component', root)` 反例断言。
+
+---
+
 ## [0.29.2] - 2026-12-11
 
 ### Fixed — `scaffold` 与 `pitfalls` 警告进入 JSON/MCP，新增 `--inline` 自包含模式
