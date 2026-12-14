@@ -140,13 +140,25 @@ def check(files, name, repo_name):
             bad.append(('A', rel, 'JSON 解析失败: %s' % e))
             continue
         keys = list(((cfg.get('compilerOptions') or {}).get('paths') or {}).keys())
+        # 🔴 0.29.4 修正（判据过窄 · E36 的镜像）：原来要求键**恰好等于**裸包名，
+        #   于是 package.json exports 里真实存在的公开子路径（`./pure`、`./mount`、
+        #   `./locales/en`）在类型测试里一出现就判红 —— 而这三条恰恰是**用户真会写**
+        #   的 import（`import { mount } from 'agentcss/mount'`）。
+        #   判据本意是「不许验另一个名字」，不是「不许验子路径」。
+        #   ⇒ 放宽为：裸包名本身，或它的子路径（`name/...`）。
+        #   ⚠️ 但必须保留一条锚：**至少有一个键是裸包名** —— 否则全是子路径时，
+        #      `import { Select } from 'agentcss'` 这句最主流的写法反而没人验。
         for k in keys:
-            if k != name:
+            if not (k == name or k.startswith(name + '/')):
                 bad.append(('A', rel,
-                            'paths 键是 %r，应为本包包名 %r（否则类型门禁验的是另一个名字）'
+                            'paths 键是 %r，应为本包包名 %r 或其子路径（否则类型门禁验的是另一个名字）'
                             % (k, name)))
         if not keys:
             bad.append(('A', rel, '没有 paths 映射，类型测试无法解析包名'))
+        elif name not in keys:
+            bad.append(('A', rel,
+                        '没有裸包名 %r 的 paths 键（只有子路径时，`from %r` 这句没被验）'
+                        % (name, name)))
 
     # ---- B. type-tests 的 import 说明符 ----
     for rel, txt in files.items():
@@ -155,9 +167,11 @@ def check(files, name, repo_name):
         for spec in IMPORT_RE.findall(txt):
             if spec.startswith(('.', '/')):
                 continue
-            if spec != name:
+            # 🔴 0.29.4：与判据 A 同步放宽 —— 子路径是 exports 里的公开面，
+            #   用户写 `agentcss/mount` 与写 `agentcss` 一样合法。
+            if not (spec == name or spec.startswith(name + '/')):
                 bad.append(('B', rel,
-                            'import 说明符是 %r，应为本包包名 %r' % (spec, name)))
+                            'import 说明符是 %r，应为本包包名 %r 或其子路径' % (spec, name)))
 
     # ---- C. 代码里不许把旧名/仓库名当包名 ----
     forbidden = forbidden_names(name, repo_name)
@@ -232,9 +246,13 @@ def selftest():
     name, repo = 'agentcss', 'agentcss'   # 2026-11 起两者同名
     base = {
         'package.json': json.dumps({'name': name}),
+        # 🔴 0.29.4：基准样本里**故意**带一条真实子路径（`agentcss/mount` 在
+        #   package.json exports 里存在）。基准必须绿 —— 这就是"子路径合法"的正向控制。
         'type-tests/tsconfig.json':
-            '{"compilerOptions":{"paths":{"agentcss":["../types/index.d.ts"]}}}',
-        'type-tests/positive.ts': "import { Select } from 'agentcss';",
+            '{"compilerOptions":{"paths":{"agentcss":["../types/index.d.ts"],'
+            '"agentcss/mount":["../runtime/mount.d.ts"]}}}',
+        'type-tests/positive.ts':
+            "import { Select } from 'agentcss';\nimport { mount } from 'agentcss/mount';",
         'README.md': '## 安装\n\n```bash\nnpm install github:owain323/agentcss\n```\n',
         'types/index.d.ts': '// import { Select } from "agentcss";',
     }
@@ -258,6 +276,17 @@ def selftest():
         {'README.md': '```bash\nnpm install frontend-lib\n```\n'})
     mut('A: 没有 paths 映射',
         {'type-tests/tsconfig.json': '{"compilerOptions":{}}'})
+    # 🔴 0.29.4 新增三条：放宽判据后必须证明它没变成瞎的
+    #   （旧名子路径仍要红；只有子路径、缺裸包名也要红）。
+    mut('A: 子路径用了旧名',
+        {'type-tests/tsconfig.json':
+         '{"compilerOptions":{"paths":{"agentcss":["../types/index.d.ts"],'
+         '"frontend-lib/mount":["../runtime/mount.d.ts"]}}}'})
+    mut('B: import 子路径用了旧名',
+        {'type-tests/positive.ts': "import { mount } from 'frontend-lib/mount';"})
+    mut('A: 只有子路径、缺裸包名',
+        {'type-tests/tsconfig.json':
+         '{"compilerOptions":{"paths":{"agentcss/mount":["../runtime/mount.d.ts"]}}}'})
 
     # 反向控制的反面：良性改动必须仍然绿（否则门禁会误杀历史记录）
     benign = dict(base)

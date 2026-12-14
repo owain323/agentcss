@@ -61,7 +61,18 @@ function authoritativeNames() {
   const bash = detectBash();
   if (!bash) throw new Error('找不到 bash —— 无法取得权威清单');
   const r = cp.spawnSync(bash, [CHECK_ALL, '--list-names'], {
-    cwd: ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024
+    cwd: ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024,
+    /* 🔴 0.29.4 修正（判据把两个**档位**当成同一件事比）：
+     *   本文件对 run-gates 固定传 `--full`（拿全集），却让 check-all.sh 按**当前
+     *   MODE** 注册 —— 在 CI 的 fast 档下，组件层全被 `_should_skip` 登记成 skip，
+     *   `--list-names` 于是只吐 static 的 154 道，而 run-gates 吐 289 道。
+     *   ⇒ 差分恒定 135 条，判据必红，且红的原因与被测代码毫无关系。
+     *   实测（run 49314243245）：`权威 check-all.sh：154 道 · run-gates.mjs：289 道`。
+     *   判据本意是「同一批门禁在两边都注册过」，那就必须**同一档位**取清单。
+     *   ⚠️ 不要改成让 run-gates 跟随当前档位：那样 fast 下只比 static，
+     *      组件层的缺口会重新变成没人量的差集 —— 正是这道门禁要防的东西。
+     */
+    env: { ...process.env, MODE: 'full' }
   });
   if (r.status !== 0) {
     throw new Error('check-all.sh --list-names 退出 ' + r.status + '：' + ((r.stderr || '').trim().slice(0, 300)));

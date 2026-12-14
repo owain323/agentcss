@@ -25,6 +25,7 @@
 - **对齐 Linux 视觉基线戳（修复 `0.29.2` 在 Linux CI 上 `visual-stamp` 过期阻塞发布）**：合并 `baseline/linux-49009352187` 录制的新 Linux 三套基线戳，使 `_baseline-linux*` 与 `_baseline-win32*` 共享同一渲染指纹 `fb2680f8788fc24b`。
 - **中英文 README 补齐 0.29 接入说明**：`README.md` 与 `README.zh-CN.md` 补充 `agentcss/layered/*`、`agentcss/pure`、`agentcss/mount`、`agentcss/locales/en` 与 `npx agentcss mcp` 配置片段。
 - **扩展 TypeScript 契约测试**：`type-tests/positive.ts` 补齐 `Accordion.destroy()`、`Tabs.destroy()` 以及 `agentcss/pure` / `agentcss/mount` / `agentcss/locales/en` 正例；`type-tests/negative.ts` 与 `05-audit/tsc-gate.py` 补齐 `mount('not-a-component', root)` 反例断言。
+- **修正两道门禁自身的判据（不影响发布物）**：`pkg-name` 原要求 `paths` 键与 import 说明符**恰好等于**裸包名，把 `exports` 里公开存在的子路径（`agentcss/pure`、`agentcss/mount`、`agentcss/locales/en`——正是用户真会写的 import）判成"另一个包名"，共 10 处误报；现放宽为「裸包名或其子路径」，并保留「必须存在裸包名映射」这条锚，反向控制新增 3 个变异体。`run-gates-parity` 原用当前 `MODE` 取权威清单、却用 `--full` 取对侧清单，在 `fast` 档下恒定差 135 条（154 vs 289）、与被测代码无关地必红；现给权威侧钉住 `MODE=full`。
 
 ---
 
